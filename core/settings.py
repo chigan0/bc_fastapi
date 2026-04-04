@@ -1,0 +1,113 @@
+from pathlib import Path
+from datetime import timedelta
+from functools import lru_cache
+from typing import Optional, Callable
+
+from pydantic import BaseModel, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Определяем абсолютный путь до корня проекта (на 1-2 уровня выше этого файла, подстрой под себя)
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+class DatabaseConfig(BaseModel):
+	host: str
+	port: int = 5432
+	user: str
+	password: SecretStr  # Защитит пароль от случайного вывода в логи
+	name: str
+	driver: str = "postgresql+asyncpg"
+	echo: bool = False
+
+	@property
+	def url(self) -> str:
+		# get_secret_value() нужен для распаковки SecretStr
+		return f"{self.driver}://{self.user}:{self.password.get_secret_value()}@{self.host}:{self.port}/{self.name}"
+
+
+class OAuthConfig(BaseModel):
+	secret_key: SecretStr
+	access_expire: timedelta = timedelta(hours=1)
+	refresh_expire: timedelta = timedelta(days=7) 
+
+
+class MicrosoftConfig(BaseModel):
+	client_id: str
+	client_secret: SecretStr
+	tenant_id: str
+	redirect_uri: str = "http://localhost:8066/api/v1/auth/microsoft/callback/"
+	frontend_url: str = "http://127.0.0.1:5173"
+	success_path: str = "/auth/callback"
+	error_path: str = "/login"
+
+
+class CookieConfig(BaseModel):
+	secure: bool = False
+	samesite: str = "lax"
+	domain: str | None = None
+	path: str = "/"
+	httponly: bool = True
+
+
+class CORSConfig(BaseModel):
+	allow_origins: list[str] = ["http://127.0.0.1:5173"]
+	allow_credentials: bool = True
+	allow_methods: list[str] = ["*"]
+	allow_headers: list[str] = ["*"]
+	max_age: int = 1800
+
+
+class CoreSettings(BaseSettings):
+	product: str = "bc-core"
+	project_name: str = "BC Core"
+	version: str = "0.0.1"
+	debug: bool = True
+
+	# Host settings
+	port: int = 8066
+	host: str = "127.0.0.1"
+	timeout_keep_alive: int = 60
+
+	# Пути — проект может переопределить через наследование
+	logger_base_path: Path = BASE_DIR / "logs"
+	media_path: Path = BASE_DIR / "media"
+	media_url: str = "/media"
+	docs_url: str | None = "/docs"
+
+	# Базовые вложенные настройки
+	db: DatabaseConfig
+	oauth: OAuthConfig
+	cookie: CookieConfig = CookieConfig()
+	cors: CORSConfig = CORSConfig()
+	microsoft: MicrosoftConfig
+
+	model_config = SettingsConfigDict(
+		env_file=".env",
+		env_file_encoding="utf-8",
+		env_nested_delimiter="__",
+		extra="ignore"
+	)
+
+_settings_factory: Optional[Callable] = None
+
+
+def init_settings(factory: callable):
+	"""An project can registered own factory settings.
+
+	Example:
+		from bc_fastapi.core.settings import CoreSettings, init_settings
+
+		class AppSettings(CoreSettings):
+			telegram_token: str
+
+		init_settings(AppSettings)
+	"""
+	global _settings_factory
+	_settings_factory = factory
+
+
+@lru_cache
+def get_settings() -> CoreSettings:
+	if _settings_factory is not None:
+		return _settings_factory()
+	
+	return CoreSettings()

@@ -1,0 +1,51 @@
+import uuid
+from pathlib import Path
+
+import aiofiles
+
+from .base import FileStorage, UploadedFile
+
+
+class LocalStorage(FileStorage):
+
+	def __init__(self, base_dir: Path, base_url: str = "/media"):
+		self.base_dir = base_dir
+		self.base_url = base_url.rstrip("/")
+
+	async def save(
+		self,
+		data: bytes,
+		original_name: str,
+		mime_type: str,
+		folder: str = "",
+	) -> UploadedFile:
+		ext = Path(original_name).suffix.lower()
+		relative_path = Path(folder) / f"{uuid.uuid4().hex}{ext}"
+		abs_path = self.base_dir / relative_path
+
+		abs_path.parent.mkdir(parents=True, exist_ok=True)
+
+		async with aiofiles.open(abs_path, "wb") as f:
+			await f.write(data)
+
+		return UploadedFile(
+			original_name=original_name,
+			storage_path=relative_path.as_posix(),
+			mime_type=mime_type,
+			size_bytes=len(data),
+		)
+
+	async def delete(self, storage_path: str) -> None:
+		abs_path = self.base_dir / storage_path
+
+		if abs_path.exists():
+			abs_path.unlink()
+
+	async def read(self, storage_path: str) -> bytes:
+		abs_path = self.base_dir / storage_path
+		
+		async with aiofiles.open(abs_path, "rb") as f:
+			return await f.read()
+
+	def public_url(self, storage_path: str) -> str:
+		return f"{self.base_url}/{storage_path}"

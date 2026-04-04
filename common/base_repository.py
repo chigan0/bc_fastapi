@@ -1,0 +1,183 @@
+from math import ceil
+from typing import Type, TypeVar, Generic, List, Any, Optional, Dict
+
+from pydantic import BaseModel
+from sqlalchemy import select, asc, func
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import BooleanClauseList
+
+from bc_fastapi.core.database import Base
+
+ModelType = TypeVar("ModelType", bound=Base)
+
+
+class PaginatedResponse(BaseModel, Generic[ModelType]):
+    current_page: int
+    total_items: int
+    total_pages: int
+    items: List[ModelType]
+
+    class Config:
+        arbitrary_types_allowed = True
+
+
+class BaseRepository(Generic[ModelType]):
+    def __init__(self, model: Type[ModelType], session: AsyncSession):
+        self.model = model
+        self.session = session
+
+    async def create(self, data: Dict[str, Any], autocommit: bool = False) -> ModelType:
+        instance = self.model(**data)
+        self.session.add(instance)
+        await self.session.flush([instance])
+
+        if autocommit:
+            await self.session.commit()
+            await self.session.refresh(instance)
+
+        return instance
+
+    async def get_by(self, **kwargs: Any) -> Optional[ModelType]:
+        filters = [getattr(self.model, key) == value for key, value in kwargs.items()]
+
+        stmt = select(self.model).where(*filters)
+        result = await self.session.execute(stmt)
+        return result.unique().scalar_one_or_none()
+
+    async def count(self, *where_clauses: Any) -> int:
+        query = select(func.count()).select_from(self.model)
+
+        if where_clauses:
+            query = query.where(*where_clauses)
+
+        result = await self.session.execute(query)
+
+        return result.scalar_one()
+
+    async def find_all(
+        self,
+        *filters: BooleanClauseList,
+        select_fields: Optional[List] = None,
+        options: Optional[List] = None,
+        offset: Optional[int] = None,
+        limit: Optional[int] = None,
+        order_by: str | List = "id",
+    ) -> List[ModelType]:
+
+        if select_fields:
+            query = select(*select_fields)
+
+        else:
+            query = select(self.model)
+
+        if options:
+            query = query.options(*options)
+
+        if filters:
+            query = query.where(*filters)
+
+        # order_by: строка (обратная совместимость) или список clause-ов
+        if isinstance(order_by, list) and order_by:
+            query = query.order_by(*order_by)
+        else:
+            query = query.order_by(asc(getattr(self.model, order_by if isinstance(order_by, str) else "id")))
+
+        if offset is not None:
+            query = query.offset(offset)
+
+        if limit is not None:
+            query = query.limit(limit)
+
+        result = await self.session.execute(query)
+
+        if select_fields:
+            return result.all()
+
+        else:
+            return result.unique().scalars().all()
+
+    async def find_paginated(
+        self,
+        *where_clauses: BooleanClauseList,
+        page: int = 1,
+        limit: int = 50,
+        select_fields: Optional[List] = None,
+        options: Optional[List] = None,
+        order_by: str | List = "id",
+    ) -> PaginatedResponse[ModelType]:
+        total_items = await self.count(*where_clauses)
+
+        if total_items == 0:
+            return PaginatedResponse(
+                total_items=0, current_page=page, total_pages=0, items=[]
+            )
+
+        total_pages = ceil(total_items / limit) if limit > 0 else 1
+
+        if page > total_pages:
+            return PaginatedResponse(
+                total_items=total_items,
+                current_page=page,
+                total_pages=total_pages,
+                items=[],
+            )
+
+        items = await self.find_all(
+            *where_clauses,
+            select_fields=select_fields,
+            options=options,
+            limit=limit,
+            offset=(max(1, page) - 1) * limit,
+            order_by=order_by,
+        )
+
+        return PaginatedResponse(
+            current_page=page,
+            total_items=total_items,
+            total_pages=total_pages,
+            items=items,
+        )
+
+    async def robust_get_or_create(
+        self, defaults: Optional[Dict[str, Any]] = None, **kwargs: Any
+    ) -> tuple[ModelType, bool]:
+        stmt = select(self.model).filter_by(**kwargs)
+        result = await self.session.execute(stmt)
+        instance = result.scalar_one_or_none()
+
+        if instance:
+            return instance, False
+
+        try:
+            # SAVEPOINT — откат только до точки сохранения,
+            # основная транзакция сессии не затрагивается
+            async with self.session.begin_nested():
+                params = {**kwargs, **(defaults or {})}
+                instance = self.model(**params)
+                self.session.add(instance)
+
+            await self.session.refresh(instance)
+            return instance, True
+
+        except IntegrityError:
+            # Гонка: другой запрос успел создать запись раньше.
+            # begin_nested() сам откатил SAVEPOINT — сессия чистая.
+            result = await self.session.execute(stmt)
+            instance = result.scalar_one()
+            return instance, False
+
+    async def update(self, db_instance: Base, update_data: dict) -> bool:
+        is_dirty = False
+
+        for key, value in update_data.items():
+            old_value = getattr(db_instance, key, None)
+
+            if old_value != value:
+                setattr(db_instance, key, value)
+                is_dirty = True
+
+        if is_dirty:
+            self.session.add(db_instance)
+
+        return is_dirty

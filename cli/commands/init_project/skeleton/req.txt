@@ -1,0 +1,3 @@
+-r bc_core/req.txt
+alembic
+gunicorn

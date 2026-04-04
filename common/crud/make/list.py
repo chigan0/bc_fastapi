@@ -1,0 +1,52 @@
+from fastapi import Depends, Query
+
+from bc_fastapi.common.dto import ListResponse, PaginationMeta
+
+
+def _no_filters() -> list:
+	return []
+
+
+def _default_ordering() -> list:
+	return []
+
+
+def _no_scope() -> list:
+	return []
+
+
+def make_list(
+	service_class,
+	response_schema,
+	filter_dep=None,
+	ordering_dep=None,
+	scope_dep=None,
+	page_size: int = 50,
+	max_page_size: int = 200,
+):
+	_filter_dep   = filter_dep or _no_filters
+	_ordering_dep = ordering_dep or _default_ordering
+	_scope_dep    = scope_dep or _no_scope
+
+	async def list_items(
+		page:      int  = Query(1,  ge=1),
+		limit:     int  = Query(page_size, ge=1, le=max_page_size),
+		filters:   list = Depends(_filter_dep),
+		order_by:  list = Depends(_ordering_dep),
+		scope:     list = Depends(_scope_dep),
+		service         = Depends(service_class),
+	):
+		all_filters = filters + scope
+		result = await service.list(page=page, limit=limit, filters=all_filters, order_by=order_by or "id")
+		items = [response_schema.model_validate(i, from_attributes=True) for i in result.items]
+		return ListResponse(
+			data=items,
+			meta=PaginationMeta(
+				total_items=result.total_items,
+				total_pages=result.total_pages,
+				current_page=result.current_page,
+			),
+		)
+
+	list_items.__annotations__["service"] = service_class
+	return list_items
