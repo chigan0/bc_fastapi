@@ -38,6 +38,14 @@ def iter_submodules(submodule: str) -> Iterator[ModuleType]:
             as_dir  = module_dir / submodule
 
             if as_dir.is_dir() and not as_pkg.exists():
+                print(
+                    module_name,
+                    module_dir,
+                    as_file,
+                    as_pkg,
+                    as_dir
+                )
+
                 warnings.warn(
                     f"[module_loader] Module '{module_name}': '{submodule}/' found "
                     f"but missing __init__.py — skipped.",
