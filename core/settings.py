@@ -7,7 +7,7 @@ from pydantic import BaseModel, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Определяем абсолютный путь до корня проекта (на 1-2 уровня выше этого файла, подстрой под себя)
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 class DatabaseConfig(BaseModel):
 	host: str
