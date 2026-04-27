@@ -1,44 +1,23 @@
-import warnings
-
-from fastapi import APIRouter
-
+from bc_fastapi.api.bc_router import BCRouter, get_registered_routers
 from bc_fastapi.core.debug import debug_print
 from bc_fastapi.utils.module_loader import iter_submodules
 
 
-def autodiscover_routers() -> list[APIRouter]:
-    """
-    Scan app/modules/*/router(.py|/__init__.py), import each,
-    and collect the 'module_router' attribute.
-
-    Convention: every module that wants to be auto-registered
-    must expose a single  module_router = APIRouter(...)  in its router file.
-    """
-    routers = []
-    loaded  = []
-
+def autodiscover_routers() -> list[BCRouter]:
     for mod in iter_submodules("router"):
-        # Skip core modules — they don't expose API routes
         parent = mod.__name__.rsplit(".", 1)[0]
         parent_mod = __import__(parent, fromlist=["__core_module__"])
 
         if getattr(parent_mod, "__core_module__", False):
             continue
 
-        module_router = getattr(mod, "module_router", None)
+    routers = get_registered_routers()
 
-        if module_router is None:
-            warnings.warn(
-                f"[autodiscover] {mod.__name__}: no 'module_router' — skipped. "
-                f"Add  module_router = APIRouter()  to the router file.",
-                stacklevel=2,
-            )
-            continue
-
-        routers.append(module_router)
-        loaded.append(f"  + {mod.__name__}")
-
-    if loaded:
-        debug_print("\n".join(loaded), label="autodiscover: загружены роутеры")
+    if routers:
+        lines = [
+            f"  + {r.name or '?'} version={r.version!r} prefix={r.prefix!r}"
+            for r in routers
+        ]
+        debug_print("\n".join(lines), label="autodiscover: загружены роутеры")
 
     return routers

@@ -2,6 +2,7 @@ import shutil
 from pathlib import Path
 
 from bc_fastapi.cli.base_command import BaseCommand
+from bc_fastapi.utils.gen import generate_number, GenMode
 
 
 class InitProjectCommand(BaseCommand):
@@ -52,6 +53,7 @@ class InitProjectCommand(BaseCommand):
 			content = src_file.read_text(encoding="utf-8")
 			content = content.replace("{{PROJECT_NAME}}", project_name)
 			content = content.replace("{{PROJECT_SLUG}}", project_slug)
+			content = content.replace("{{OAUTH_SECRET_KEY}}", generate_number("BC", length=40, mode=GenMode.MIX))
 			dst.write_text(content, encoding="utf-8")
 			print(f"  + {rel}")
 

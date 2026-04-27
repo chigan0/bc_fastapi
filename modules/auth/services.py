@@ -9,7 +9,7 @@ from starlette import status
 
 from bc_fastapi.common.security import verify_password
 from bc_fastapi.modules.user.services import UserService
-from bc_fastapi.infrastructure.http.entra import EntraIDClient
+from bc_fastapi.infrastructure.entra import EntraIDClient
 from bc_fastapi.infrastructure.storage import FileStorage
 from bc_fastapi.api.di import get_db_session, entra_client, storage
 from bc_fastapi.common.base_service import BaseService

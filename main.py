@@ -57,6 +57,7 @@ def init_core_bc(
 	async def read_root():
 		return {"message": f"Welcome to {settings.project_name}"}
 
+	settings.media_path.mkdir(parents=True, exist_ok=True)
 	app.mount(
 		settings.media_url,
 		StaticFiles(directory=str(settings.media_path)),

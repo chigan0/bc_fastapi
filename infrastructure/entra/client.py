@@ -2,29 +2,60 @@ import urllib.parse
 import secrets
 import time
 
-from .base import HttpClient
+from bc_fastapi.infrastructure.http.base import HttpClient
+from .token_cache.base import TokenCache
+from .token_cache.file import FileTokenCache
+from .enums import MailBodyType
 
-STATE_TTL = 300  # 5 минут
+STATE_TTL = 300
+GRAPH_API_URL = "https://graph.microsoft.com/v1.0"
 
 
 class EntraIDClient(HttpClient):
 	_states: dict[str, float] = {}
 
-	def __init__(self, client_id: str, client_secret: str, tenant_id: str, redirect_uri: str):
+	def __init__(
+		self,
+		client_id: str,
+		client_secret: str,
+		tenant_id: str,
+		redirect_uri: str = "",
+		cache: TokenCache | None = None,
+	):
 		self.client_id = client_id
 		self.client_secret = client_secret
 		self.tenant_id = tenant_id
 		self.redirect_uri = redirect_uri
+		self._cache = cache or FileTokenCache()
+		self._cache_key = f"{client_id}:{tenant_id}"
 
 		super().__init__(f"https://login.microsoftonline.com/{self.tenant_id}/oauth2/v2.0")
+
+	# --- Token (Client Credentials) ---
+
+	async def get_access_token(self) -> str:
+		cached = await self._cache.get(self._cache_key)
+		if cached:
+			return cached
+
+		data = await self.post("/token", data={
+			"client_id": self.client_id,
+			"client_secret": self.client_secret,
+			"grant_type": "client_credentials",
+			"scope": "https://graph.microsoft.com/.default",
+		})
+
+		token: str = data["access_token"]
+		ttl: int = data.get("expires_in", 3600) - 60
+		await self._cache.set(self._cache_key, token, ttl)
+
+		return token
+
+	# --- Authorization Code flow ---
 
 	@property
 	def authorize_url(self) -> str:
 		return f"{self.base_url}/authorize"
-
-	@property
-	def token_url(self) -> str:
-		return f"{self.base_url}/token"
 
 	def get_authorization_url(self, state: str | None = None) -> str:
 		if state is None:
@@ -42,9 +73,7 @@ class EntraIDClient(HttpClient):
 			"state": state,
 		}
 
-		query_string = urllib.parse.urlencode(params)
-		
-		return f"{self.authorize_url}?{query_string}"
+		return f"{self.authorize_url}?{urllib.parse.urlencode(params)}"
 
 	def _cleanup_states(self):
 		now = time.time()
@@ -57,7 +86,6 @@ class EntraIDClient(HttpClient):
 		if self.validate_state(state):
 			del self._states[state]
 			return True
-
 		self._states.pop(state, None)
 		return False
 
@@ -71,9 +99,35 @@ class EntraIDClient(HttpClient):
 			"scope": "https://graph.microsoft.com/User.Read openid profile email offline_access",
 		})
 
+	# --- Mail ---
+
+	async def send_mail(
+		self,
+		sender: str,
+		to: list[str],
+		subject: str,
+		body: str,
+		content_type: MailBodyType = MailBodyType.HTML,
+	) -> None:
+		token = await self.get_access_token()
+		await self.post(
+			f"{GRAPH_API_URL}/users/{sender}/sendMail",
+			json={
+				"message": {
+					"subject": subject,
+					"body": {"contentType": content_type, "content": body},
+					"toRecipients": [{"emailAddress": {"address": r}} for r in to],
+				},
+				"saveToSentItems": True,
+			},
+			headers={"Authorization": f"Bearer {token}"},
+		)
+
+	# --- Graph API ---
+
 	async def get_profile(self, access_token: str) -> dict:
 		return await self.get(
-			"https://graph.microsoft.com/v1.0/me",
+			f"{GRAPH_API_URL}/me",
 			headers={"Authorization": f"Bearer {access_token}"},
 		)
 
@@ -81,12 +135,11 @@ class EntraIDClient(HttpClient):
 		try:
 			r = await self.request(
 				"GET",
-				"https://graph.microsoft.com/v1.0/me/photo/$value",
+				f"{GRAPH_API_URL}/me/photo/$value",
 				headers={"Authorization": f"Bearer {access_token}"},
 				raw=True,
 			)
-			content_type = r.headers.get("content-type", "image/jpeg")
-			return r.content, content_type
+			return r.content, r.headers.get("content-type", "image/jpeg")
 		
 		except RuntimeError:
 			return None

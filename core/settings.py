@@ -7,7 +7,8 @@ from pydantic import BaseModel, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Определяем абсолютный путь до корня проекта (на 1-2 уровня выше этого файла, подстрой под себя)
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
+LIB_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = LIB_DIR.parent
 
 class DatabaseConfig(BaseModel):
 	host: str
@@ -72,6 +73,7 @@ class CoreSettings(BaseSettings):
 	media_path: Path = BASE_DIR / "media"
 	media_url: str = "/media"
 	docs_url: str | None = "/docs"
+	cache_dir: Path = LIB_DIR / ".cache"
 
 	# Базовые вложенные настройки
 	db: DatabaseConfig
@@ -86,6 +88,10 @@ class CoreSettings(BaseSettings):
 		env_nested_delimiter="__",
 		extra="ignore"
 	)
+
+	def __init_subclass__(cls, **kwargs) -> None:
+		super().__init_subclass__(**kwargs)
+		get_settings.cache_clear()
 
 _settings_factory: Optional[Callable] = None
 

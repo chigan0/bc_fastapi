@@ -3,6 +3,8 @@ from uuid import UUID
 from starlette import status
 from fastapi import APIRouter, Depends, UploadFile, File
 
+from bc_fastapi.api.bc_router import BCRouter
+
 from bc_fastapi.common.dto import ListResponse
 from bc_fastapi.api.di import auth_manager
 from bc_fastapi.api.deps import RequirePermission
@@ -135,5 +137,5 @@ async def revoke_roles(
     await service.revoke_roles(data.user_uuid, data.role_uuids)
 
 
-module_router = APIRouter()
+module_router = BCRouter(name="accounts")
 module_router.include_router(router)

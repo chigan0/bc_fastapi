@@ -1,4 +1,6 @@
 from fastapi import APIRouter, Depends
+
+from bc_fastapi.api.bc_router import BCRouter
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bc_fastapi.api.di import get_db_session
@@ -48,6 +50,6 @@ async def list_permissions(
     return await repo.find_all()
 
 
-module_router = APIRouter()
+module_router = BCRouter(name="iam")
 module_router.include_router(RoleRouter().build())
 module_router.include_router(permissions_router)

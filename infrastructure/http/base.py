@@ -41,6 +41,9 @@ class HttpClient:
 				if raw:
 					return r
 
+				if not r.content:
+					return None
+
 				data = r.json()
 
 				if response_model:

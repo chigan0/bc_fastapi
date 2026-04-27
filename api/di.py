@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bc_fastapi.modules.auth.dto import AccessTokenPayload
 from bc_fastapi.common.security import AuthManager
-from bc_fastapi.infrastructure.http.entra import EntraIDClient
+from bc_fastapi.infrastructure.entra import EntraIDClient
 from bc_fastapi.infrastructure.code_registry import CodeRegistry
 from bc_fastapi.infrastructure.llm.openai import AzureTextModel, OpenAITextModel, OpenAiModelEnum, LLMConfig
 from bc_fastapi.infrastructure.storage import LocalStorage, FileStorage
