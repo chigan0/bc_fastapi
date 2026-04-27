@@ -51,6 +51,10 @@ class HttpClient:
 
 				return data
 
+		except httpx.HTTPStatusError as exc:
+			raise RuntimeError(
+				f"External API error {exc.response.status_code}: {exc.response.text[:500]}"
+			) from exc
 		except Exception as exc:
 			raise RuntimeError(f"External API error: {url}") from exc
 
