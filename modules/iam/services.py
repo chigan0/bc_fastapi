@@ -21,6 +21,9 @@ class IamService(BaseService):
 	async def get_user_permissions(self, user_id: int) -> list[str]:
 		return await self.permission_repo.get_by_user_id(user_id)
 
+	async def get_user_ids_by_permission(self, permission: str) -> list[int]:
+		return await self.permission_repo.get_user_ids_by_permission(permission)
+
 	async def get_user_roles(self, user_id: int) -> list[Role]:
 		role_ids = await self.role_repo.get_user_role_ids(user_id)
 		if not role_ids:

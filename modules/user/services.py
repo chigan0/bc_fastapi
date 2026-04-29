@@ -33,6 +33,14 @@ class UserService(BaseService):
 	
 		return user
 
+	async def get_users_by_ids(self, ids: list[int]) -> list[User]:
+		if not ids:
+			return []
+		return await self.user_repo.find_all(User.id.in_(ids))
+
+	async def get_superusers(self) -> list[User]:
+		return await self.user_repo.find_all(User.is_superuser == True)
+
 	async def user_list(self):
 		pagination_data = await self.user_repo.find_paginated()
 

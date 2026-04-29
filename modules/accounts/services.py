@@ -88,6 +88,15 @@ class AccountsService(BaseService):
 	async def get_user(self, user_uuid: UUID):
 		return await self.user_service.get_user(user_uuid)
 
+	async def get_users_by_permission(self, permission: str, and_superuser: bool = False):
+		ids = set(await self.iam_service.get_user_ids_by_permission(permission))
+
+		if and_superuser:
+			superusers = await self.user_service.get_superusers()
+			ids |= {u.id for u in superusers}
+
+		return await self.user_service.get_users_by_ids(list(ids))
+
 	async def get_user_detail(self, user_uuid: UUID):
 		user = await self.user_service.get_user(user_uuid)
 		roles = await self.iam_service.get_user_roles(user.id)
