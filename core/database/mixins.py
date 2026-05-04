@@ -61,16 +61,6 @@ class SoftDeleteMixin:
 	)
 
 
-class OwnerMixin:
-	"""
-	Хранит ссылку на владельца через uuid пользователя из oks-id.
-	Без FK и relationship — разрешение через OksIdClient.
-	"""
-	@declared_attr
-	def owner_uuid(cls) -> Mapped[UUID | None]:
-		return mapped_column(PG_UUID(as_uuid=True), index=True)
-
-
 class RefNumberMixin:
 	"""
 	Миксин для номера записи (например, BC-482901).
