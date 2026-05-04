@@ -21,21 +21,22 @@ def set_extra_lifespan(fn: Callable[[FastAPI], AsyncContextManager]) -> None:
 async def lifespan(app: FastAPI):
 	settings = get_settings()
 
-	manager = AuthManager[AccessTokenPayload]()
-	kwargs = dict(
-		payload_loader=lambda payload: AccessTokenPayload(**payload),
-		access_token_expire=settings.oauth.access_expire,
-		refresh_token_expire=settings.oauth.refresh_expire,
-	)
-
-	if settings.oauth.jwks_url:
-		await manager.init_from_jwks(jwks_url=settings.oauth.jwks_url, **kwargs)
-	else:
-		manager.init_app(
-			public_key=settings.oauth.public_key.get_secret_value(),
-			private_key=settings.oauth.private_key.get_secret_value() if settings.oauth.private_key else None,
-			**kwargs,
+	if settings.oauth:
+		manager = AuthManager[AccessTokenPayload]()
+		kwargs = dict(
+			payload_loader=lambda payload: AccessTokenPayload(**payload),
+			access_token_expire=settings.oauth.access_expire,
+			refresh_token_expire=settings.oauth.refresh_expire,
 		)
+
+		if settings.oauth.jwks_url:
+			await manager.init_from_jwks(jwks_url=settings.oauth.jwks_url, **kwargs)
+		else:
+			manager.init_app(
+				public_key=settings.oauth.public_key.get_secret_value(),
+				private_key=settings.oauth.private_key.get_secret_value() if settings.oauth.private_key else None,
+				**kwargs,
+			)
 
 	LoggerManager.init_all()
 

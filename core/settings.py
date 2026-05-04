@@ -75,7 +75,7 @@ class CoreSettings(BaseSettings):
 	cache_dir: Path = LIB_DIR / ".cache"
 
 	db: Optional[DatabaseConfig] = None
-	oauth: OAuthConfig
+	oauth: Optional[OAuthConfig] = None
 	cookie: CookieConfig = CookieConfig()
 	cors: CORSConfig = CORSConfig()
 
