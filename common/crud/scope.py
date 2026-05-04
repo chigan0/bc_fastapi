@@ -3,7 +3,7 @@ from fastapi import Depends
 from bc_fastapi.api.di import auth_manager
 from bc_fastapi.common.crud.dto import RouteConfig
 from bc_fastapi.common.crud.utils import has_scope_permission
-from bc_fastapi.modules.auth.dto import AccessTokenPayload
+from bc_fastapi.common.security.dto import AccessTokenPayload
 
 
 def build_scope_dependency(model, cfg: RouteConfig):

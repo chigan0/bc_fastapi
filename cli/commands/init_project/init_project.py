@@ -1,7 +1,9 @@
 import shutil
+import subprocess
 from pathlib import Path
 
 from bc_fastapi.cli.base_command import BaseCommand
+from bc_fastapi.cli.common import loop_input
 from bc_fastapi.utils.gen import generate_number, GenMode
 
 
@@ -17,6 +19,16 @@ class InitProjectCommand(BaseCommand):
 	@property
 	def command(self) -> str:
 		return "init-project"
+
+	@staticmethod
+	def _ask_copy_env():
+		answer = input("  Copy env.example → .env? [y/n]: ").strip().lower()
+		if answer in ("y", "yes"):
+			return True, True
+		if answer in ("n", "no"):
+			return True, False
+		print("  Please enter y or n.")
+		return False, None
 
 	async def run_command(self):
 		project_name = input("Project name (e.g. OKS Pulse): ").strip()
@@ -57,9 +69,31 @@ class InitProjectCommand(BaseCommand):
 			dst.write_text(content, encoding="utf-8")
 			print(f"  + {rel}")
 
+		# git init
+		if not (target / ".git").exists():
+			result = subprocess.run(["git", "init", str(target)], capture_output=True, text=True)
+			if result.returncode == 0:
+				print("\n  git init — done")
+			else:
+				print(f"\n  git init failed: {result.stderr.strip()}")
+		else:
+			print("\n  git init — skipped (already a repo)")
+
+		# .env
+		env_example = target / "env.example"
+		env_file = target / ".env"
+		if env_file.exists():
+			print("  .env — skipped (already exists)")
+		elif env_example.exists():
+			if await loop_input(self._ask_copy_env):
+				shutil.copy(env_example, env_file)
+				print("  .env — created, fill in your values")
+		else:
+			print("  env.example not found, skipping .env setup")
+
 		print(f"\nProject '{project_name}' initialized!")
 		print(f"\nNext steps:")
-		print(f"  1. cp env.example .env  # fill in your values")
+		print(f"  1. Fill in .env values")
 		print(f"  2. make install")
 		print(f"  3. alembic revision --autogenerate -m 'init'")
 		print(f"  4. alembic upgrade head")

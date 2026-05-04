@@ -1,15 +1,16 @@
 from copy import deepcopy
 from uuid import UUID, uuid4
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Optional
 
 import jwt
 
 from .dto import TokenType
 
 class JWTHandler:
-	def __init__(self, secret_key: str, algorithm: str = "HS256"):
-		self.secret_key = secret_key
+	def __init__(self, public_key: str, private_key: Optional[str] = None, algorithm: str = "ES256"):
+		self.public_key = public_key
+		self.private_key = private_key
 		self.algorithm = algorithm
   
 	@staticmethod
@@ -42,23 +43,31 @@ class JWTHandler:
 		payload_ = deepcopy(payload)
 		payload_.update({k: v for k, v in auto_payload.items() if v is not None})
 
-		return jwt.encode(payload_, self.secret_key, algorithm=self.algorithm)
+		if not self.private_key:
+			raise RuntimeError("Private key is not set — this service cannot issue tokens.")
+		
+		return jwt.encode(payload_, self.private_key, algorithm=self.algorithm)
 
 	def decode(
-		self, 
-		token: str, 
+		self,
+		token: str,
 		leeway: timedelta = timedelta(seconds=8)
 	) -> dict[str, Any] | None:
 		try:
-			payload = jwt.decode(
-				token, 
-				self.secret_key, 
-				algorithms=[self.algorithm], 
-				leeway=leeway
-			)
-			return payload
-		
+			return self.decode_raising(token, leeway)
 		except jwt.PyJWTError:
 			return None
+
+	def decode_raising(
+		self,
+		token: str,
+		leeway: timedelta = timedelta(seconds=8)
+	) -> dict[str, Any]:
+		return jwt.decode(
+			token,
+			self.public_key,
+			algorithms=[self.algorithm],
+			leeway=leeway,
+		)
 
 	

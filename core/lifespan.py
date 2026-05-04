@@ -5,8 +5,8 @@ from fastapi import FastAPI
 
 from bc_fastapi.common.logger import LoggerManager
 from bc_fastapi.common.security import AuthManager
-from bc_fastapi.modules.auth.dto import AccessTokenPayload
-from bc_fastapi.core.database import check_database_connection
+from bc_fastapi.common.security.dto import AccessTokenPayload
+from bc_fastapi.core.database import init_database, check_database_connection
 from bc_fastapi.core.settings import get_settings
 
 _extra_lifespan: Optional[Callable[[FastAPI], AsyncContextManager]] = None
@@ -21,16 +21,27 @@ def set_extra_lifespan(fn: Callable[[FastAPI], AsyncContextManager]) -> None:
 async def lifespan(app: FastAPI):
 	settings = get_settings()
 
-	AuthManager[AccessTokenPayload]().init_app(
-		secret_key=settings.oauth.secret_key.get_secret_value(),
+	manager = AuthManager[AccessTokenPayload]()
+	kwargs = dict(
 		payload_loader=lambda payload: AccessTokenPayload(**payload),
 		access_token_expire=settings.oauth.access_expire,
 		refresh_token_expire=settings.oauth.refresh_expire,
 	)
 
+	if settings.oauth.jwks_url:
+		await manager.init_from_jwks(jwks_url=settings.oauth.jwks_url, **kwargs)
+	else:
+		manager.init_app(
+			public_key=settings.oauth.public_key.get_secret_value(),
+			private_key=settings.oauth.private_key.get_secret_value() if settings.oauth.private_key else None,
+			**kwargs,
+		)
+
 	LoggerManager.init_all()
 
-	await check_database_connection()
+	if settings.db:
+		init_database()
+		await check_database_connection()
 
 	if _extra_lifespan:
 		async with _extra_lifespan(app):

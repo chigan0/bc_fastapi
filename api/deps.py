@@ -1,7 +1,7 @@
 from fastapi import Depends, HTTPException, status
 
 from bc_fastapi.api.di import auth_manager
-from bc_fastapi.modules.auth.dto import AccessTokenPayload
+from bc_fastapi.common.security.dto import AccessTokenPayload
 
 
 current_user: AccessTokenPayload = Depends(auth_manager.require_access_token)
@@ -9,9 +9,9 @@ current_service = Depends(auth_manager.require_service)
 
 
 class RequirePermission:
-    """Dependency для проверки permission в JWT payload.
+    """Dependency for checking permission in JWT payload.
 
-    Использование::
+    Example::
 
         @router.delete("/{id}", dependencies=[Depends(RequirePermission(TicketPerms.DELETE))])
     """

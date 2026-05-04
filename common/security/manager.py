@@ -1,11 +1,13 @@
-from datetime import timedelta
+from datetime import timedelta, datetime, timezone
 from typing import TypeVar, Generic, Callable, Optional, Any
 
+import jwt
 from fastapi import Request, Depends, HTTPException
 
 from starlette import status
 
 from .core import JWTHandler
+from .jwks import fetch_public_key_pem
 from .token_extractor import TokenExtractor
 from .dto import TokenSource, TokenType
 
@@ -24,10 +26,10 @@ class JWTValidator(Generic[PayloadModel]):
 		self.token_extractor = token_extractor
 		self.required_type = required_type
 
-	def __call__(
-    	self, 
-    	request: Request, 
-    	authorization: Optional[str] = Depends(TokenExtractor.oauth2_scheme)
+	async def __call__(
+		self,
+		request: Request,
+		authorization: Optional[str] = Depends(TokenExtractor.oauth2_scheme)
 	) -> PayloadModel:
 		self.manager._check_initialized()
 
@@ -36,8 +38,13 @@ class JWTValidator(Generic[PayloadModel]):
 		if not token:
 			raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token required")
 
-		payload = self.manager.jwt_handler.decode(token)
-  
+		payload, sig_error = self._decode(token)
+
+		if sig_error and self.manager._jwks_url:
+			refreshed = await self.manager._try_refresh_jwks()
+			if refreshed:
+				payload, _ = self._decode(token)
+
 		if not payload:
 			raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token")
 
@@ -45,11 +52,20 @@ class JWTValidator(Generic[PayloadModel]):
 			raise HTTPException(status.HTTP_401_UNAUTHORIZED, f"Invalid token type, required: '{self.required_type}'")
 
 		user: Optional[PayloadModel] = self.manager._payload_loader(payload)
-  
+
 		if not user:
 			raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Could not load user from payload")
 
 		return user
+
+	def _decode(self, token: str) -> tuple[Optional[dict], bool]:
+		"""Returns (payload, is_signature_error)."""
+		try:
+			return self.manager.jwt_handler.decode_raising(token), False
+		except jwt.InvalidSignatureError:
+			return None, True
+		except jwt.PyJWTError:
+			return None, False
 
 
 class AuthManager(Generic[PayloadModel]): 
@@ -64,14 +80,18 @@ class AuthManager(Generic[PayloadModel]):
 	def __init__(self):
 		if hasattr(self, 'jwt_handler') and self.jwt_handler is not None:
 			return
-		
+
 		self.jwt_handler: Optional[JWTHandler] = None
 		self._payload_loader: PayloadLoader = lambda payload: payload
 		self.is_initialized = False
+		self._jwks_url: Optional[str] = None
+		self._jwks_cooldown: timedelta = timedelta(minutes=5)
+		self._last_jwks_fetch: Optional[datetime] = None
 
 	def init_app(
 		self,
-		secret_key: str,
+		public_key: str,
+		private_key: Optional[str] = None,
 		payload_loader: Optional[PayloadLoader] = None,
 		access_token_expire: Optional[timedelta] = None,
 		refresh_token_expire: Optional[timedelta] = None,
@@ -79,13 +99,49 @@ class AuthManager(Generic[PayloadModel]):
 		if self.is_initialized:
 			raise RuntimeError("AuthManager has already been initialized")
 
-		self.jwt_handler = JWTHandler(secret_key=secret_key)
+		self.jwt_handler = JWTHandler(public_key=public_key, private_key=private_key)
 		self._payload_loader = payload_loader or self._payload_loader
 		self._access_token_expire = access_token_expire
 		self._refresh_token_expire = refresh_token_expire
 		self.is_initialized = True
 
 		return self
+
+	async def init_from_jwks(
+		self,
+		jwks_url: str,
+		payload_loader: Optional[PayloadLoader] = None,
+		access_token_expire: Optional[timedelta] = None,
+		refresh_token_expire: Optional[timedelta] = None,
+	) -> 'AuthManager':
+		if self.is_initialized:
+			raise RuntimeError("AuthManager has already been initialized")
+
+		public_key = await fetch_public_key_pem(jwks_url)
+
+		self.jwt_handler = JWTHandler(public_key=public_key)
+		self._payload_loader = payload_loader or self._payload_loader
+		self._access_token_expire = access_token_expire
+		self._refresh_token_expire = refresh_token_expire
+		self._jwks_url = jwks_url
+		self._last_jwks_fetch = datetime.now(timezone.utc)
+		self.is_initialized = True
+
+		return self
+
+	async def _try_refresh_jwks(self) -> bool:
+		now = datetime.now(timezone.utc)
+		if self._last_jwks_fetch and (now - self._last_jwks_fetch) < self._jwks_cooldown:
+			return False
+
+		self._last_jwks_fetch = now
+
+		try:
+			new_pem = await fetch_public_key_pem(self._jwks_url)
+			self.jwt_handler.public_key = new_pem
+			return True
+		except Exception:
+			return False
 
 	@staticmethod
 	def _is_initialized(func: Callable):     

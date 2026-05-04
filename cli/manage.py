@@ -1,8 +1,7 @@
 import os
 import sys
-import asyncio
 
-from bc_fastapi.cli.base_command import BaseCommand, BaseCommandMeta
+from bc_fastapi.cli.base_command import BaseCommand
 from bc_fastapi.cli.common import run_callback
 
 

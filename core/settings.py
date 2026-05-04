@@ -3,7 +3,7 @@ from datetime import timedelta
 from functools import lru_cache
 from typing import Optional, Callable
 
-from pydantic import BaseModel, SecretStr
+from pydantic import BaseModel, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Определяем абсолютный путь до корня проекта (на 1-2 уровня выше этого файла, подстрой под себя)
@@ -26,19 +26,17 @@ class DatabaseConfig(BaseModel):
 
 
 class OAuthConfig(BaseModel):
-	secret_key: SecretStr
+	public_key: Optional[SecretStr] = None
+	private_key: Optional[SecretStr] = None
+	jwks_url: Optional[str] = None
 	access_expire: timedelta = timedelta(hours=1)
-	refresh_expire: timedelta = timedelta(days=7) 
+	refresh_expire: timedelta = timedelta(days=7)
 
-
-class MicrosoftConfig(BaseModel):
-	client_id: str
-	client_secret: SecretStr
-	tenant_id: str
-	redirect_uri: str = "http://localhost:8066/api/v1/auth/microsoft/callback/"
-	frontend_url: str = "http://127.0.0.1:5173"
-	success_path: str = "/auth/callback"
-	error_path: str = "/login"
+	@model_validator(mode="after")
+	def check_key_source(self) -> "OAuthConfig":
+		if not self.public_key and not self.jwks_url:
+			raise ValueError("Either OAUTH__PUBLIC_KEY or OAUTH__JWKS_URL must be set")
+		return self
 
 
 class CookieConfig(BaseModel):
@@ -69,23 +67,22 @@ class CoreSettings(BaseSettings):
 	timeout_keep_alive: int = 60
 
 	# Пути — проект может переопределить через наследование
+	app_dir: Path = BASE_DIR / "app"
 	logger_base_path: Path = BASE_DIR / "logs"
 	media_path: Path = BASE_DIR / "media"
 	media_url: str = "/media"
 	docs_url: str | None = "/docs"
 	cache_dir: Path = LIB_DIR / ".cache"
 
-	# Базовые вложенные настройки
-	db: DatabaseConfig
+	db: Optional[DatabaseConfig] = None
 	oauth: OAuthConfig
 	cookie: CookieConfig = CookieConfig()
 	cors: CORSConfig = CORSConfig()
-	microsoft: MicrosoftConfig
 
 	model_config = SettingsConfigDict(
 		env_file=".env",
 		env_file_encoding="utf-8",
-		env_nested_delimiter="__",
+		env_nested_delimiter="__", 
 		extra="ignore"
 	)
 

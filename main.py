@@ -1,4 +1,3 @@
-from pathlib import Path
 from typing import Optional, AsyncContextManager, Callable
 
 from fastapi import FastAPI
@@ -9,23 +8,16 @@ from bc_fastapi.api.router import g_init_router
 from bc_fastapi.core.settings import CoreSettings, init_settings
 from bc_fastapi.core.lifespan import lifespan, set_extra_lifespan
 from bc_fastapi.core.database.all_models import load_all_models
-from bc_fastapi.utils.module_loader import register_modules_path
 
 
 def init_core_bc(
 	settings: CoreSettings,
 	*,
-	modules_path: str | Path | None = None,
-	modules_prefix: str | None = None,
 	g_router_prefix: Optional[str] = None,
 	extra_lifespan: Optional[Callable[[FastAPI], AsyncContextManager]] = None,
 ):
 	# Регистрируем настройки проекта
 	init_settings(type(settings))
-
-	# Регистрируем модули проекта
-	if modules_path and modules_prefix:
-		register_modules_path(Path(modules_path), modules_prefix)
 
 	# Регистрируем дополнительный lifespan проекта
 	if extra_lifespan:

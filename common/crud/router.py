@@ -1,8 +1,8 @@
 from typing import Type, List, Any
 
-from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 
+from bc_fastapi.api.bc_api_router import BCApiRouter
 from bc_fastapi.common.dto import ListResponse
 from bc_fastapi.common.crud.dto import RouteConfig
 from bc_fastapi.common.crud.filters import build_filter_dependency, build_ordering_dependency
@@ -99,9 +99,9 @@ class CrudRouter:
                 actions.append((attr_name, method._action_meta.copy()))
         return actions
 
-    def build(self) -> APIRouter:
+    def build(self) -> BCApiRouter:
         resource = self.prefix.strip("/").replace("/", "_")
-        router   = APIRouter(
+        router   = BCApiRouter(
             prefix=self.prefix,
             tags=self.tags,
             dependencies=self.dependencies
@@ -211,5 +211,28 @@ class CrudRouter:
                 name=f"{resource}_delete",
                 summary=delete_cfg.summary,
             )
+
+        _list_schema = self.list_schema or self.response_schema
+
+        if list_cfg.enabled:
+            router._register_options("/", "GET", {
+                "response": TypeAdapter(ListResponse[_list_schema]).json_schema(),
+            })
+        if create_cfg.enabled:
+            router._register_options("/", "POST", {
+                "request":  self.create_schema.model_json_schema(),
+                "response": self.response_schema.model_json_schema(),
+            })
+        if get_cfg.enabled:
+            router._register_options("/{uuid}/", "GET", {
+                "response": self.response_schema.model_json_schema(),
+            })
+        if update_cfg.enabled:
+            router._register_options("/{uuid}/", "PATCH", {
+                "request":  self.update_schema.model_json_schema(),
+                "response": self.response_schema.model_json_schema(),
+            })
+        if delete_cfg.enabled:
+            router._register_options("/{uuid}/", "DELETE", {})
 
         return router
