@@ -1,11 +1,11 @@
-from pathlib import Path
+from app.core.settings import AppSettings
+from bc_fastapi.core.settings import init_settings, get_settings
+
+init_settings(AppSettings)
 
 from bc_fastapi.main import init_core_bc
-from app.core.settings import AppSettings
 
-settings = AppSettings()
 app = init_core_bc(
-	settings=settings,
-	modules_path=Path(__file__).resolve().parent / "modules",
-	modules_prefix="app.modules",
+	settings=get_settings(),
+	g_router_prefix="/api"
 )

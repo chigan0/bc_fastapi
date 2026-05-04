@@ -1,21 +1,20 @@
 # BC FastAPI
 
-Backend-фреймворк на базе FastAPI. Готовая инфраструктура для быстрого запуска проектов: авторизация, управление пользователями, роли и права, CRUD-генерация, CLI-утилиты.
+Backend-фреймворк на базе FastAPI. Готовая инфраструктура для быстрого запуска проектов: авторизация, роли и права, CRUD-генерация, CLI-утилиты.
 
 ## Что внутри
 
 | Модуль | Описание |
 |---|---|
 | `core/` | Settings (Pydantic), Database (SQLAlchemy async), Mixins (UUID, Timestamps, SoftDelete, RefNumber) |
-| `common/` | BaseRepository, BaseCrudService, CrudRouter с фильтрами и пагинацией |
-| `common/security/` | JWT (PyJWT), Argon2 хеширование, Permission система |
+| `common/crud/` | BaseRepository, BaseCrudService, CrudRouter с фильтрами и пагинацией |
+| `common/security/` | JWT ES256 (PyJWT), Argon2 хеширование, Permission система, JWKS |
 | `common/logger/` | Async логирование с session-aware routing |
-| `modules/auth/` | Регистрация, логин, JWT access/refresh, Microsoft OAuth |
-| `modules/user/` | CRUD пользователей, аватарки |
-| `modules/iam/` | Роли, permissions, назначение ролей |
-| `modules/accounts/` | Управление аккаунтами, блокировка |
-| `infrastructure/` | HTTP-клиенты, OpenAI/Azure LLM, файловое хранилище |
-| `cli/` | CLI-движок, команды: create-module, create-user, seed-roles, seed-permissions, init-project |
+| `infrastructure/entra/` | Microsoft Entra ID (OAuth SSO) |
+| `infrastructure/http/` | Async HTTP-клиент |
+| `infrastructure/storage/` | Файловое хранилище (LocalStorage) |
+| `cli/` | CLI-движок, команды: create-module, init-project |
+| `api/` | BCRouter, BCApiRouter, autodiscover роутеров |
 
 ## Быстрый старт (новый проект)
 
@@ -26,7 +25,7 @@ mkdir my-project && cd my-project
 # 2. Склонируй bc_fastapi
 git clone git@github.com:chigan0/bc_fastapi.git
 
-# 3. Создай виртуальное окружение (нужно для standalone)
+# 3. Создай виртуальное окружение
 python3 -m venv .venv && source .venv/bin/activate
 
 # 4. Сгенерируй скелет проекта
@@ -37,18 +36,9 @@ make install
 
 # 6. Настрой окружение
 cp env.example .env
-# Заполни DB, OAuth, Microsoft ключи в .env
+# Раскомментируй и заполни нужные секции
 
-# 7. Инициализируй БД
-alembic revision --autogenerate -m "init"
-alembic upgrade head
-
-# 8. Начальные данные
-make commands seed-permissions
-make commands seed-roles
-make commands create-user
-
-# 9. Запуск
+# 7. Запуск
 make run
 ```
 
@@ -58,24 +48,23 @@ make run
 my-project/
 ├── bc_fastapi/         # этот фреймворк (git clone)
 ├── app/
-│   ├── main.py         # init_core_bc(settings)
+│   ├── main.py         # точка входа
 │   ├── core/
 │   │   └── settings.py # AppSettings(CoreSettings)
 │   └── modules/        # твои модули
 ├── alembic/
-│   └── env.py          # видит модели bc_fastapi + app
+│   └── env.py
 ├── scripts/cli/
-│   ├── run.py          # CLI-движок
 │   └── commands/       # твои CLI-команды
-├── run.py              # uvicorn launcher
+├── run.py
 ├── Makefile
-├── req.txt             # -r bc_fastapi/req.txt + свои
+├── req.txt
 └── .env
 ```
 
 ## Использование в проекте
 
-### Settings (расширение)
+### Settings
 
 ```python
 # app/core/settings.py
@@ -84,54 +73,60 @@ from bc_fastapi.core.settings import CoreSettings
 class AppSettings(CoreSettings):
     product: str = "my-project"
     project_name: str = "My Project"
-    telegram_token: str = ""  # свои поля
+    my_custom_field: str = ""
 ```
 
-### Main (точка входа)
+### Main
 
 ```python
 # app/main.py
-from pathlib import Path
-from bc_fastapi.main import init_core_bc
 from app.core.settings import AppSettings
+from bc_fastapi.core.settings import init_settings, get_settings
 
-settings = AppSettings()
+init_settings(AppSettings)
+
+from bc_fastapi.main import init_core_bc
+
 app = init_core_bc(
-    settings=settings,
-    modules_path=Path(__file__).resolve().parent / "modules",
-    modules_prefix="app.modules",
-    g_router_prefix="/api/v1",
+    settings=get_settings(),
+    g_router_prefix="/api"
 )
 ```
 
-### Extra lifespan (свои события при старте/остановке)
+### Extra lifespan
 
 ```python
 from contextlib import asynccontextmanager
 
 @asynccontextmanager
-async def app_lifespan(app):
+async def my_lifespan(app):
     # startup
-    print("My app started")
     yield
     # shutdown
 
-app = init_core_bc(
-    settings=settings,
-    extra_lifespan=app_lifespan,
-    ...
-)
+app = init_core_bc(settings=get_settings(), extra_lifespan=my_lifespan)
 ```
 
 ### Создание модуля
 
 ```bash
 make commands create-module
-# Введи имя модуля — получишь готовый скелет:
-# app/modules/my_module/ с router, service, repo, models, dto, permissions
+# Генерирует app/modules/my_module/ с router, service, repo, models, dto, permissions
 ```
 
-### Модели (mixins)
+### Роутер
+
+```python
+from bc_fastapi.api import BCApiRouter
+
+router = BCApiRouter(prefix="/orders", tags=["Orders"])
+
+@router.get("/")
+async def list_orders():
+    ...
+```
+
+### Модели
 
 ```python
 from bc_fastapi.core.database import Base
@@ -139,10 +134,9 @@ from bc_fastapi.core.database.mixins import UUIDMixin, TimestampMixin, SoftDelet
 
 class Order(Base, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     __tablename__ = "orders"
-    title = Column(String, nullable=False)
 ```
 
-### CRUD (автогенерация роутов)
+### CRUD
 
 ```python
 from bc_fastapi.common.crud import CrudRouter, BaseCrudService
@@ -165,28 +159,46 @@ class OrderPerms(ModulePermissions):
     module = "orders"
     CREATE = auto()    # "orders:create"
     VIEW = auto()      # "orders:view"
-    UPDATE = auto()    # "orders:update"
-    DELETE = auto()    # "orders:delete"
 ```
 
-## CLI-команды
+## JWT / OAuth — режимы работы
 
+### Режим 1 — выпуск и проверка токенов (identity-сервис)
+
+```env
+OAUTH__PUBLIC_KEY="-----BEGIN PUBLIC KEY-----
+<key>
+-----END PUBLIC KEY-----"
+
+OAUTH__PRIVATE_KEY="-----BEGIN PRIVATE KEY-----
+<key>
+-----END PRIVATE KEY-----"
+```
+
+Генерация ключей ES256:
 ```bash
-make commands help              # список всех команд
-make commands create-module     # создать новый модуль
-make commands create-user       # создать пользователя
-make commands seed-permissions  # загрузить permissions в БД
-make commands seed-roles        # создать роли
-make commands init              # всё вместе (permissions + roles + seed data)
+openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt > private.pem
+openssl ec -in private.pem -pubout > public.pem
 ```
+
+Identity-сервис публикует публичный ключ через:
+```
+GET /.well-known/jwks.json
+```
+
+### Режим 2 — только проверка токенов (все остальные сервисы)
+
+```env
+OAUTH__JWKS_URL=https://id.example.com/.well-known/jwks.json
+```
+
+При старте подтягивает ключ с указанного URL и кэширует его.
+При ротации ключа обновляет автоматически (lazy refresh, кулдаун 5 минут).
 
 ## Обновление bc_fastapi
 
 ```bash
-cd bc_fastapi
-git pull
-cd ..
-# Готово — проект использует обновлённую версию
+cd bc_fastapi && git pull
 ```
 
 ## Требования
