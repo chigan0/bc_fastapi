@@ -1,5 +1,5 @@
-from functools import lru_cache
-
+from bc_fastapi.core.settings import get_settings as _get_settings
+from bc_fastapi.core.settings import init_settings
 from bc_fastapi.core.settings import CoreSettings
 
 
@@ -9,6 +9,8 @@ class AppSettings(CoreSettings):
 	docs_url: str | None = "/docs"
 
 
-@lru_cache(maxsize=1)
-def get_app_settings() -> AppSettings:
-	return AppSettings()
+def get_settings() -> AppSettings:
+	return _get_settings()  # type: ignore
+
+
+init_settings(AppSettings)
