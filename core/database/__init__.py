@@ -1,5 +1,5 @@
 from .database import Base, init_models, init_database, async_session_factory, check_database_connection
-from .mixins import TimestampMixin, UUIDMixin, StatusMixin, SoftDeleteMixin, RefNumberMixin
+from .mixins import TimestampMixin, UUIDMixin, StatusMixin, SoftDeleteMixin, RefNumberMixin, OwnerMixin
 
 __all__ = (
     "Base",
@@ -12,4 +12,5 @@ __all__ = (
     "StatusMixin",
     "SoftDeleteMixin",
     "RefNumberMixin",
+    "OwnerMixin",
 )

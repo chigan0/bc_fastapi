@@ -6,6 +6,7 @@ from sqlalchemy import func, text, String, Boolean
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql.sqltypes import TIMESTAMP
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from sqlalchemy.orm import declared_attr
 
 from bc_fastapi.utils.gen import generate_number, GenMode
 
@@ -58,6 +59,16 @@ class SoftDeleteMixin:
 	deleted_at: Mapped[Optional[datetime]] = mapped_column(
 		TIMESTAMP(timezone=True), nullable=True, default=None
 	)
+
+
+class OwnerMixin:
+	"""
+	Хранит ссылку на владельца через uuid пользователя из oks-id.
+	Без FK и relationship — разрешение через OksIdClient.
+	"""
+	@declared_attr
+	def owner_uuid(cls) -> Mapped[UUID | None]:
+		return mapped_column(PG_UUID(as_uuid=True), index=True)
 
 
 class RefNumberMixin:
