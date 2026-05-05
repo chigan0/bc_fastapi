@@ -1,6 +1,6 @@
 from typing import Optional, AsyncContextManager, Callable
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
@@ -8,6 +8,7 @@ from bc_fastapi.api.router import g_init_router
 from bc_fastapi.core.settings import CoreSettings, init_settings
 from bc_fastapi.core.lifespan import lifespan, set_extra_lifespan
 from bc_fastapi.core.database.all_models import load_all_models
+from bc_fastapi.core.context import set_request_base_url
 
 
 def init_core_bc(
@@ -33,6 +34,11 @@ def init_core_bc(
 		docs_url=settings.docs_url,
 		redoc_url=None,
 	)
+
+	@app.middleware("http")
+	async def request_context_middleware(request: Request, call_next):
+		set_request_base_url(str(request.base_url).rstrip("/"))
+		return await call_next(request)
 
 	# --- Global Middleware ---
 	app.add_middleware(

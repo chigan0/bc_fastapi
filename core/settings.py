@@ -29,7 +29,7 @@ class OAuthConfig(BaseModel):
 	public_key: Optional[SecretStr] = None
 	private_key: Optional[SecretStr] = None
 	jwks_url: Optional[str] = None
-	access_expire: timedelta = timedelta(hours=1)
+	access_expire: timedelta = timedelta(minutes=15)
 	refresh_expire: timedelta = timedelta(days=7)
 
 	@model_validator(mode="after")
@@ -48,7 +48,7 @@ class CookieConfig(BaseModel):
 
 
 class CORSConfig(BaseModel):
-	allow_origins: list[str] = ["http://127.0.0.1:5173"]
+	allow_origins: list[str] = ["http://127.0.0.1:5173", "http://127.0.0.1:5174"]
 	allow_credentials: bool = True
 	allow_methods: list[str] = ["*"]
 	allow_headers: list[str] = ["*"]
