@@ -10,9 +10,6 @@ from bc_fastapi.core.context import get_request_base_url
 class _MediaUrlMarker:
 	@classmethod
 	def __get_pydantic_core_schema__(cls, source_type, handler: GetCoreSchemaHandler):
-		str_schema = core_schema.str_schema()
-		none_schema = core_schema.none_schema()
-
 		return core_schema.no_info_plain_validator_function(
 			cls._validate,
 			serialization=core_schema.plain_serializer_function_ser_schema(
@@ -20,6 +17,10 @@ class _MediaUrlMarker:
 				info_arg=False,
 			),
 		)
+
+	@classmethod
+	def __get_pydantic_json_schema__(cls, _core_schema, handler):
+		return {"type": "string", "format": "uri"}
 
 	@staticmethod
 	def _validate(value):
@@ -43,6 +44,10 @@ class _LowerEmailMarker:
 			core_schema.str_schema(),
 			core_schema.no_info_plain_validator_function(cls._validate),
 		])
+
+	@classmethod
+	def __get_pydantic_json_schema__(cls, _core_schema, handler):
+		return {"type": "string", "format": "email"}
 
 	@classmethod
 	def _validate(cls, v: object) -> str:
