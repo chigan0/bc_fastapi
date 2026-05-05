@@ -21,7 +21,7 @@ def build_scope_dependency(model, cfg: RouteConfig):
 	) -> list:
 		if has_scope_permission(token, _scope_perm):
 			return []
-		rel = getattr(model, _owner_field)
-		return [rel.has(uuid=token["sub"])]
+		col = getattr(model, _owner_field)
+		return [col == token["sub"]]
 
 	return _scope_dep
