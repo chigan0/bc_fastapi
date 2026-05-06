@@ -37,6 +37,8 @@ class FilterField:
         field: str | None = None,
         choices=None,
         source: str | None = None,
+        value_key: str = "uuid",
+        label_key: str = "name",
         widget: str | None = None,
     ):
         if choices is not None:
@@ -57,6 +59,8 @@ class FilterField:
         self.field = field
         self.choices = choices
         self.source = source
+        self.value_key = value_key
+        self.label_key = label_key
         self.widget = widget
 
 
@@ -90,6 +94,7 @@ class FilterSet:
     def options_schema(cls) -> dict:
         result = {}
         for k, v in cls.fields().items():
+            param_key = k.replace("__", "_")  # facility__uuid → facility_uuid (actual query param name)
             entry: dict = {"lookups": [l.value for l in v.lookups]}
 
             if v.choices is not None:
@@ -102,11 +107,15 @@ class FilterSet:
                         c if isinstance(c, dict) else {"value": c}
                         for c in v.choices
                     ]
+                entry["value_key"] = "value"
+                entry["label_key"] = "label"
 
             if v.source is not None:
                 entry["source"] = v.source
+                entry["value_key"] = v.value_key
+                entry["label_key"] = v.label_key
 
             entry["widget"] = v.widget or _detect_widget(v)
 
-            result[k] = entry
+            result[param_key] = entry
         return result

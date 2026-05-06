@@ -155,6 +155,7 @@ class CrudRouter:
                     filter_dep=filter_dep,
                     ordering_dep=ordering_dep,
                     scope_dep=list_scope_dep,
+                    enrich_dep=list_cfg.list_enrich,
                     page_size=list_cfg.page_size,
                     max_page_size=list_cfg.max_page_size,
                 ),
@@ -174,7 +175,7 @@ class CrudRouter:
 
             router.add_api_route(
                 "/{uuid}/",
-                make_get(self.service_class, self.response_schema, scope_dep=get_scope_dep),
+                make_get(self.service_class, self.response_schema, scope_dep=get_scope_dep, enrich_dep=get_cfg.get_enrich),
                 methods=["GET"],
                 response_model=self.response_schema,
                 dependencies=get_cfg.dependencies,

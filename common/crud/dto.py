@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Callable
 
 from bc_fastapi.common.crud.filters import Lookup
 
@@ -52,3 +52,5 @@ class RouteConfig:
     max_page_size: int = 200
     owner_field: str | None = None
     scope_permission: str | None = None
+    list_enrich: Callable | None = None  # dep → (dto, raw) → dto
+    get_enrich: Callable | None = None   # dep → (dto, raw) → dto

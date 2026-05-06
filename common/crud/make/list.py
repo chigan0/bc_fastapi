@@ -15,18 +15,24 @@ def _no_scope() -> list:
 	return []
 
 
+def _no_enrich():
+	return None
+
+
 def make_list(
 	service_class,
 	response_schema,
 	filter_dep=None,
 	ordering_dep=None,
 	scope_dep=None,
+	enrich_dep=None,
 	page_size: int = 50,
 	max_page_size: int = 200,
 ):
 	_filter_dep   = filter_dep or _no_filters
 	_ordering_dep = ordering_dep or _default_ordering
 	_scope_dep    = scope_dep or _no_scope
+	_enrich_dep   = enrich_dep or _no_enrich
 
 	async def list_items(
 		page:      int  = Query(1,  ge=1),
@@ -34,11 +40,14 @@ def make_list(
 		filters:   list = Depends(_filter_dep),
 		order_by:  list = Depends(_ordering_dep),
 		scope:     list = Depends(_scope_dep),
+		enrich          = Depends(_enrich_dep),
 		service         = Depends(service_class),
 	) -> ListResponse:
 		all_filters = filters + scope
 		result = await service.list(page=page, limit=limit, filters=all_filters, order_by=order_by or "id")
 		items = [response_schema.model_validate(i, from_attributes=True) for i in result.items]
+		if enrich:
+			items = [enrich(dto, raw) for dto, raw in zip(items, result.items)]
 		return ListResponse(
 			data=items,
 			meta=PaginationMeta(
