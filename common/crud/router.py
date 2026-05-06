@@ -6,6 +6,7 @@ from bc_fastapi.api.bc_api_router import BCApiRouter
 from bc_fastapi.common.dto import ListResponse
 from bc_fastapi.common.crud.dto import RouteConfig
 from bc_fastapi.common.crud.filters import build_filter_dependency, build_ordering_dependency
+from bc_fastapi.common.crud.filterset import FilterSet, FilterField
 from bc_fastapi.common.crud.scope import build_scope_dependency
 from bc_fastapi.common.crud.make import make_list, make_get, make_create, make_update, make_delete
 
@@ -126,7 +127,10 @@ class CrudRouter:
             # Build filter dependency if filters declared in config
             filter_dep = None
 
-            if list_cfg.filters:
+            if list_cfg.filter_class:
+                filter_dep = list_cfg.filter_class.as_dependency(model)
+                
+            elif list_cfg.filters:
                 filter_dep = build_filter_dependency(model, list_cfg.filters)
 
             # Build ordering dependency if ordering declared in config
@@ -215,9 +219,23 @@ class CrudRouter:
         _list_schema = self.list_schema or self.response_schema
 
         if list_cfg.enabled:
-            router._register_options("/", "GET", {
-                "response": TypeAdapter(ListResponse[_list_schema]).json_schema(),
-            })
+            _list_options: dict = {"response": TypeAdapter(ListResponse[_list_schema]).json_schema()}
+
+            if list_cfg.filter_class:
+                _list_options["filters"] = list_cfg.filter_class.options_schema()
+            elif list_cfg.filters:
+                _list_options["filters"] = {
+                    k: {"lookups": [l.value for l in v]}
+                    for k, v in list_cfg.filters.items()
+                }
+
+            if list_cfg.ordering:
+                _list_options["ordering"] = {
+                    "allowed": list_cfg.ordering,
+                    "default": list_cfg.default_ordering,
+                }
+
+            router._register_options("/", "GET", _list_options)
         if create_cfg.enabled:
             router._register_options("/", "POST", {
                 "request":  self.create_schema.model_json_schema(),

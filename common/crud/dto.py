@@ -1,6 +1,12 @@
+from __future__ import annotations
+
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from bc_fastapi.common.crud.filters import Lookup
+
+if TYPE_CHECKING:
+    from bc_fastapi.common.crud.filterset import FilterSet
 
 
 @dataclass
@@ -38,6 +44,7 @@ class RouteConfig:
     dependencies: list = field(default_factory=list)
     summary: str | None = None
     enabled: bool = True
+    filter_class: type[FilterSet] | None = None
     filters: dict[str, list[Lookup]] | None = None
     ordering: list[str] | None = None
     default_ordering: str = "id"

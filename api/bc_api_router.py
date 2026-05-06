@@ -30,22 +30,29 @@ def _build_method_schema(
     response_model: Any = None,
     query: type[BaseModel] | None = None,
     headers: type[BaseModel] | None = None,
+    filter_class=None,
 ) -> dict:
     schema: dict = {}
-
     body = _detect_body(func)
+
     if body:
         schema["request"] = body.model_json_schema()
+
     if query:
         schema["query"] = query.model_json_schema()
+
     if headers:
         schema["headers"] = headers.model_json_schema()
+
+    if filter_class is not None:
+        schema["filters"] = filter_class.options_schema()
+
     if response_model is not None:
         try:
             schema["response"] = TypeAdapter(response_model).json_schema()
         except Exception:
             pass
-
+        
     return schema
 
 
@@ -79,30 +86,30 @@ class BCApiRouter(APIRouter):
 
         super().add_api_route(path, _handler, methods=["OPTIONS"], include_in_schema=False)
 
-    def _wrap(self, method: str, path: str, query, headers, **kwargs) -> Callable:
+    def _wrap(self, method: str, path: str, query, headers, filter_class, **kwargs) -> Callable:
         response_model = kwargs.get("response_model")
         _super = super()
         parent = getattr(_super, method)(path, **kwargs)
 
         def decorator(func: Callable) -> Callable:
             parent(func)
-            schema = _build_method_schema(func, response_model, query, headers)
+            schema = _build_method_schema(func, response_model, query, headers, filter_class)
             self._register_options(path, method, schema)
             return func
 
         return decorator
 
-    def get(self, path: str, *, query: type[BaseModel] | None = None, headers: type[BaseModel] | None = None, **kwargs):
-        return self._wrap("get", path, query, headers, **kwargs)
+    def get(self, path: str, *, query: type[BaseModel] | None = None, headers: type[BaseModel] | None = None, filter_class=None, **kwargs):
+        return self._wrap("get", path, query, headers, filter_class, **kwargs)
 
-    def post(self, path: str, *, query: type[BaseModel] | None = None, headers: type[BaseModel] | None = None, **kwargs):
-        return self._wrap("post", path, query, headers, **kwargs)
+    def post(self, path: str, *, query: type[BaseModel] | None = None, headers: type[BaseModel] | None = None, filter_class=None, **kwargs):
+        return self._wrap("post", path, query, headers, filter_class, **kwargs)
 
-    def put(self, path: str, *, query: type[BaseModel] | None = None, headers: type[BaseModel] | None = None, **kwargs):
-        return self._wrap("put", path, query, headers, **kwargs)
+    def put(self, path: str, *, query: type[BaseModel] | None = None, headers: type[BaseModel] | None = None, filter_class=None, **kwargs):
+        return self._wrap("put", path, query, headers, filter_class, **kwargs)
 
-    def patch(self, path: str, *, query: type[BaseModel] | None = None, headers: type[BaseModel] | None = None, **kwargs):
-        return self._wrap("patch", path, query, headers, **kwargs)
+    def patch(self, path: str, *, query: type[BaseModel] | None = None, headers: type[BaseModel] | None = None, filter_class=None, **kwargs):
+        return self._wrap("patch", path, query, headers, filter_class, **kwargs)
 
-    def delete(self, path: str, *, query: type[BaseModel] | None = None, headers: type[BaseModel] | None = None, **kwargs):
-        return self._wrap("delete", path, query, headers, **kwargs)
+    def delete(self, path: str, *, query: type[BaseModel] | None = None, headers: type[BaseModel] | None = None, filter_class=None, **kwargs):
+        return self._wrap("delete", path, query, headers, filter_class, **kwargs)

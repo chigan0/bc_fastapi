@@ -35,7 +35,7 @@ def make_list(
 		order_by:  list = Depends(_ordering_dep),
 		scope:     list = Depends(_scope_dep),
 		service         = Depends(service_class),
-	):
+	) -> ListResponse:
 		all_filters = filters + scope
 		result = await service.list(page=page, limit=limit, filters=all_filters, order_by=order_by or "id")
 		items = [response_schema.model_validate(i, from_attributes=True) for i in result.items]
