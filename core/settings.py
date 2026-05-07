@@ -53,6 +53,7 @@ class CORSConfig(BaseModel):
 	allow_methods: list[str] = ["*"]
 	allow_headers: list[str] = ["*"]
 	max_age: int = 1800
+	allow_origin_regex: str | None = r"https?://.*\.oks\.group"
 
 
 class CoreSettings(BaseSettings):
