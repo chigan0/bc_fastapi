@@ -1,17 +1,18 @@
 from uuid import UUID, uuid4
 from datetime import datetime
-from typing import Annotated, Optional
+from typing import Annotated, Optional, Any
 
-from sqlalchemy import func, text, String, Boolean
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import DateTime, func, text, JSON, String, Boolean, UUID as SQLAlchemyUUID, Enum as SQLEnum
+from sqlalchemy.orm import Mapped, mapped_column, declared_attr
 from sqlalchemy.sql.sqltypes import TIMESTAMP
-from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-from sqlalchemy.orm import declared_attr
+from sqlalchemy.dialects.postgresql import JSONB
 
 from bc_fastapi.utils.gen import generate_number, GenMode
+from ..enums import ChangeRequestType, ChangeRequestStatus, ReviewVote	
 
 TIMESTAMPTZ = Annotated[datetime, mapped_column(TIMESTAMP(timezone=True))]
-
+PRIMARY_KEY = Annotated[int, mapped_column(primary_key=True)]
+UniversalJSON = JSON().with_variant(JSONB, "postgresql")
 
 class TimestampMixin:
 	created_at: Mapped[TIMESTAMPTZ] = mapped_column(server_default=func.now())
@@ -19,10 +20,11 @@ class TimestampMixin:
 		server_default=func.now(), onupdate=func.now(), server_onupdate=func.now()
 	)
 
-
+ 
 class UUIDMixin:
 	uuid: Mapped[UUID] = mapped_column(
-		PG_UUID(as_uuid=True),
+		# PG_UUID(as_uuid=True),
+		SQLAlchemyUUID(as_uuid=True),
 		primary_key=False,
 		server_default=text("gen_random_uuid()"),
 		nullable=False,
@@ -50,8 +52,8 @@ class SoftDeleteMixin:
 	Используется совместно с BaseCrudService (delete_mode = "soft").
 
 	Пример:
-	    class Ticket(Base, TimestampMixin, UUIDMixin, StatusMixin, SoftDeleteMixin):
-	        ...
+		class Ticket(Base, TimestampMixin, UUIDMixin, StatusMixin, SoftDeleteMixin):
+			...
 	"""
 	is_deleted: Mapped[bool] = mapped_column(
 		Boolean, default=False, server_default=text("false"), nullable=False, index=True
@@ -76,4 +78,110 @@ class RefNumberMixin:
 
 	@classmethod
 	def _generate_number(cls) -> str:
-		return generate_number(cls._ref_prefix, cls._ref_length, GenMode(cls._ref_mode))
+		return generate_number(
+			cls._ref_prefix, 
+			cls._ref_length, 
+			GenMode(cls._ref_mode)
+		)
+
+
+class BaseAuditLogMixin: 
+	"""
+	Универсальный миксин для таблиц аудита.
+	Наследник ОБЯЗАН определить поле foreign_key и performed_by_uuid.
+	"""
+	id: Mapped[PRIMARY_KEY] = mapped_column()
+	
+	# Требуем, чтобы наследник обязательно создал эту колонку
+	@declared_attr
+	def performed_by_uuid(cls) -> Mapped[Any]:
+		raise NotImplementedError(
+			f"Класс-наследник '{cls.__name__}' обязан явно определить колонку 'performed_by_uuid'"
+		)
+	
+	action: Mapped[str] = mapped_column(String(50), comment="Например: CREATED, UPDATED, DELETED, APPROVED")
+	changes: Mapped[dict[str, Any]] = mapped_column(UniversalJSON, comment="Слепок изменений (Diff)")
+	performed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class BaseChangeRequestMixin(UUIDMixin):
+	"""
+	Универсальный миксин для заявок Maker-Checker.
+	Наследник ОБЯЗАН определить поле foreign_key, initiator_uuid и reviewer_uuid.
+	"""
+	id: Mapped[PRIMARY_KEY] = mapped_column()
+	
+	# Требуем от наследника определить инициатора (Maker)
+	@declared_attr
+	def initiator_uuid(cls) -> Mapped[Any]:
+		raise NotImplementedError(
+			f"Класс '{cls.__name__}' должен определить 'initiator_uuid'"
+		)
+
+	# Требуем от наследника определить проверяющего (Checker)
+	@declared_attr
+	def reviewer_uuid(cls) -> Mapped[Optional[Any]]:
+		raise NotImplementedError()
+		
+	# === Используем наши Enums ===
+	request_type: Mapped[ChangeRequestType] = mapped_column(
+		SQLEnum(ChangeRequestType, native_enum=False, length=50)
+	)
+	
+	status: Mapped[ChangeRequestStatus] = mapped_column(
+		SQLEnum(ChangeRequestStatus, native_enum=False, length=50), 
+		default=ChangeRequestStatus.PENDING,
+	)
+	
+	payload: Mapped[dict[str, Any]] = mapped_column(
+		UniversalJSON, 
+		comment="JSON слепок данных заявки"
+	)
+	
+	rejection_reason: Mapped[Optional[str]] = mapped_column(
+		String(500),
+		comment="Причина отказа (заполняется при статусе REJECTED)"
+	)
+
+	parent_request_id: Mapped[Optional[int]] = mapped_column(
+		nullable=True,
+		comment="ID предыдущей заявки в цепочке (blockchain-like history)"
+	)
+
+	parent_request_uuid: Mapped[Optional[UUID]] = mapped_column(
+		nullable=True,
+		comment="UUID предыдущей заявки (для отображения в API без JOIN)"
+	)
+
+	block_hash: Mapped[Optional[str]] = mapped_column(
+		String(64),
+		nullable=True,
+		comment="SHA-256: sha256(json(payload) + parent_block_hash)"
+	)
+
+	created_at: Mapped[datetime] = mapped_column(
+		DateTime(timezone=True),
+		server_default=func.now()
+	)
+
+	reviewed_at: Mapped[Optional[datetime]] = mapped_column(
+		DateTime(timezone=True),
+		comment="Дата и время вынесения решения"
+	)
+
+
+class BaseRequestReviewMixin(UUIDMixin):
+	id: Mapped[PRIMARY_KEY] = mapped_column()
+
+	@declared_attr
+	def reviewer_uuid(cls) -> Mapped[Any]:
+		raise NotImplementedError()
+
+	# МАГИЯ: Ядро не знает про роли! Оно требует, чтобы приложение само их определило.
+	@declared_attr
+	def role(cls) -> Mapped[Any]:
+		raise NotImplementedError("Бизнес-логика! Приложение должно определить колонку 'role' со своими Enum")
+
+	vote: Mapped[ReviewVote] = mapped_column(SQLEnum(ReviewVote, native_enum=False))
+	comment: Mapped[Optional[str]] = mapped_column(String(500))
+	created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

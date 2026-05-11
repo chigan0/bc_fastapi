@@ -2,7 +2,7 @@ from math import ceil
 from typing import Type, TypeVar, Generic, List, Any, Optional, Dict
 
 from pydantic import BaseModel
-from sqlalchemy import select, asc, func
+from sqlalchemy import select, exists, asc, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import BooleanClauseList
@@ -38,12 +38,30 @@ class BaseRepository(Generic[ModelType]):
 
         return instance
 
-    async def get_by(self, **kwargs: Any) -> Optional[ModelType]:
-        filters = [getattr(self.model, key) == value for key, value in kwargs.items()]
+    async def get_by(
+        self,
+        *filters: BooleanClauseList,
+        options: Optional[List] = None,
+        **kwargs: Any,
+    ) -> Optional[ModelType]:
+        kw_filters = [getattr(self.model, key) == value for key, value in kwargs.items()]
+        all_filters = list(filters) + kw_filters
 
-        stmt = select(self.model).where(*filters)
+        stmt = select(self.model).where(*all_filters)
+        
+        if options:
+            stmt = stmt.options(*options)
+
         result = await self.session.execute(stmt)
+
         return result.unique().scalar_one_or_none()
+
+    async def exists_by(self, *filters: BooleanClauseList, **kwargs: Any) -> bool:
+        kw_filters = [getattr(self.model, key) == value for key, value in kwargs.items()]
+        all_filters = list(filters) + kw_filters
+
+        stmt = select(exists().where(*all_filters))
+        return await self.session.scalar(stmt)
 
     async def count(self, *where_clauses: Any) -> int:
         query = select(func.count()).select_from(self.model)

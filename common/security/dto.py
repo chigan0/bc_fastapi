@@ -23,12 +23,13 @@ class TokenPayloadBase(TypedDict):
 	iat: int
 
 
-class AccessTokenPayload(TokenPayloadBase):
+class AccessTokenPayload(TokenPayloadBase, total=False):
 	token_type: Literal["access"]
 	username: Optional[str]
 	email: EmailStr
 	is_superuser: bool
 	permissions: list[str]
+	meta: dict
 
 
 class RefreshTokenPayload(TokenPayloadBase):

@@ -1,5 +1,4 @@
-from fastapi import APIRouter
-
+from bc_fastapi.api.bc_router import BCRouter
 from bc_fastapi.common.crud import CrudRouter
 from .services import {{MODULE_NAME.capitalize}}Service
 from .dto.api import {{MODULE_NAME.capitalize}}Create, {{MODULE_NAME.capitalize}}Update, {{MODULE_NAME.capitalize}}Public
@@ -14,5 +13,5 @@ class {{MODULE_NAME.capitalize}}Router(CrudRouter):
     response_schema = {{MODULE_NAME.capitalize}}Public
 
 
-module_router = APIRouter()
+module_router = BCRouter()
 module_router.include_router({{MODULE_NAME.capitalize}}Router().build())
