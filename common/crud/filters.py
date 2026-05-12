@@ -3,7 +3,7 @@ from typing import Optional
 
 from fastapi import Depends, HTTPException, Query
 from pydantic import create_model
-from sqlalchemy import asc, desc
+from sqlalchemy import asc, desc, or_
 
 from .enums import Lookup, LOOKUP_OPS
 from .utils import validate_model_fields, resolve_filter_field
@@ -70,6 +70,33 @@ def build_filter_dependency(model, filters: dict[str, list[Lookup]]):
 						clauses.append(LOOKUP_OPS[lookup](col_attr, val))
 
 		return clauses
+
+	return _dependency
+
+
+# ── Or Groups ─────────────────────────────────────────────────────────
+
+
+def build_or_group_dependency(model, param: str, fields: list[tuple[str, Lookup]]):
+	"""
+	Build a FastAPI dependency for a BcOrGroup.
+	Receives pre-normalized (field_name, Lookup) pairs from FilterSet.as_dependency.
+	"""
+	resolved = [
+		(field_name, resolve_filter_field(model, field_name)[1], LOOKUP_OPS[lookup])
+		for field_name, lookup in fields
+	]
+
+	def _dependency(value: Optional[str] = Query(None, alias=param)):
+		if value is None:
+			return None
+		clauses = []
+		for field_name, clause_builder, lookup_op in resolved:
+			if clause_builder:
+				clauses.append(clause_builder(value, lookup_op))
+			else:
+				clauses.append(lookup_op(getattr(model, field_name), value))
+		return or_(*clauses)
 
 	return _dependency
 
