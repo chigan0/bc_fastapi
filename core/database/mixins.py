@@ -134,8 +134,14 @@ class BaseChangeRequestMixin(UUIDMixin):
 	)
 	
 	payload: Mapped[dict[str, Any]] = mapped_column(
-		UniversalJSON, 
-		comment="JSON слепок данных заявки"
+		UniversalJSON,
+		comment="Новые значения (что хотят сделать)"
+	)
+
+	snapshot: Mapped[Optional[dict[str, Any]]] = mapped_column(
+		UniversalJSON,
+		nullable=True,
+		comment="Старое состояние сущности до изменения (null для CREATE)"
 	)
 	
 	rejection_reason: Mapped[Optional[str]] = mapped_column(
