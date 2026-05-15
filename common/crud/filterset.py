@@ -12,6 +12,11 @@ from bc_fastapi.core.debug import debug_print
 _RANGE_LOOKUPS = {Lookup.gt, Lookup.gte, Lookup.lt, Lookup.lte}
 
 
+class FilterPriority(str, Enum):
+	high = "high"
+	low  = "low"
+
+
 class BcOrGroup:
 	"""
 	Combine multiple fields into a single query param with OR logic.
@@ -85,6 +90,8 @@ class FilterField:
 		self,
 		lookups: list[Lookup],
 		field: str | None = None,
+		label: str | None = None,
+		priority: FilterPriority = FilterPriority.low,
 		choices=None,
 		source: str | None = None,
 		value_key: str = "uuid",
@@ -108,6 +115,8 @@ class FilterField:
 		self._attr_name = None
 		self.lookups = lookups
 		self.field = field
+		self.label = label
+		self.priority = priority
 		self.choices = choices
 		self.source = source
 		self.value_key = value_key
@@ -216,6 +225,9 @@ class FilterSet:
 				entry["label_key"] = v.label_key
 
 			entry["widget"] = v.widget or _detect_widget(v)
+			entry["priority"] = v.priority.value
+			if v.label is not None:
+				entry["label"] = v.label
 
 			result[param_key] = entry
 		return result

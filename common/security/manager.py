@@ -7,6 +7,7 @@ from fastapi import Request, Depends, HTTPException
 from starlette import status
 
 from .core import JWTHandler
+from .context import current_token
 from .jwks import fetch_public_key_pem
 from .token_extractor import TokenExtractor
 from .dto import TokenSource, TokenType
@@ -56,6 +57,7 @@ class JWTValidator(Generic[PayloadModel]):
 		if not user:
 			raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Could not load user from payload")
 
+		current_token.set(user)
 		return user
 
 	def _decode(self, token: str) -> tuple[Optional[dict], bool]:

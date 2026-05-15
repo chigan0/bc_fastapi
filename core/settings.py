@@ -68,6 +68,7 @@ class CoreSettings(BaseSettings):
 	timeout_keep_alive: int = 60
 
 	# Пути — проект может переопределить через наследование
+	base_url: str
 	app_dir: Path = BASE_DIR / "app"
 	logger_base_path: Path = BASE_DIR / "logs"
 	media_path: Path = BASE_DIR / "media"

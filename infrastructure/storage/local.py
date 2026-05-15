@@ -3,11 +3,11 @@ from pathlib import Path
 
 import aiofiles
 
+from bc_fastapi.core.settings import get_settings
 from .base import FileStorage, UploadedFile
 
 
 class LocalStorage(FileStorage):
-
 	def __init__(self, base_dir: Path, base_url: str = "/media"):
 		self.base_dir = base_dir
 		self.base_url = base_url.rstrip("/")
@@ -48,4 +48,5 @@ class LocalStorage(FileStorage):
 			return await f.read()
 
 	def public_url(self, storage_path: str) -> str:
-		return f"{self.base_url}/{storage_path}"
+		base = get_settings().base_url
+		return f"{base}{self.base_url}/{storage_path}"
