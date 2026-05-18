@@ -4,6 +4,8 @@ from typing import TypedDict, Optional, Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
+from bc_fastapi.common.base_dto import BaseDtoApi
+
 
 class TokenSource(str, Enum):
 	HEADER = "header"
@@ -40,6 +42,6 @@ class ServiceTokenPayload(TokenPayloadBase):
 	token_type: Literal["service"]
 
 
-class Token(BaseModel):
+class Token(BaseDtoApi):
 	access_token: str
 	token_type: str = Field("Bearer", description="Token type")
