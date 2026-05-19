@@ -208,7 +208,7 @@ class AuthManager(Generic[PayloadModel]):
 		return self.get_validator(
 			required_type=TokenType.REFRESH,
 			source=TokenSource.COOKIE,
-			cookie_name="refresh_token"
+			cookie_name="refreshToken"
 		)
 
 	@_is_initialized
