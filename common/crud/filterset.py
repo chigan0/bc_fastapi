@@ -3,13 +3,26 @@ import inspect
 from enum import Enum
 
 from fastapi import Depends
+from pydantic.alias_generators import to_camel
 
+from bc_fastapi.common.base_dto import BaseDtoApi
 from bc_fastapi.common.crud.enums import Lookup
 from bc_fastapi.common.crud.filters import build_filter_dependency, build_or_group_dependency
 from bc_fastapi.common.enums import LabeledEnum
 from bc_fastapi.core.debug import debug_print
 
 _RANGE_LOOKUPS = {Lookup.gt, Lookup.gte, Lookup.lt, Lookup.lte}
+
+
+class FilterFieldSchema(BaseDtoApi):
+	lookups: list[str]
+	choices: list[dict] | None = None
+	value_key: str | None = None   # → valueKey
+	label_key: str | None = None   # → labelKey
+	source: str | None = None
+	widget: str
+	priority: str
+	label: str | None = None
 
 
 class FilterPriority(str, Enum):
@@ -159,6 +172,10 @@ class FilterSet:
 		return {k: v for k, v in vars(cls).items() if isinstance(v, FilterField)}
 
 	@classmethod
+	def _param_name(cls, field_name: str) -> str:
+		return to_camel(field_name.replace("__", "_"))
+
+	@classmethod
 	def as_dependency(cls, model):
 		"""Returns a FastAPI dependency bound to the given SQLAlchemy model."""
 
@@ -167,7 +184,11 @@ class FilterSet:
 			for k, v in cls.fields().items()
 			if (v.field or k) not in cls._or_group_fields
 		}
-		base_dep = build_filter_dependency(model, filters_dict)
+		param_overrides = {
+			(v.field or k): cls._param_name(v.field or k)
+			for k, v in cls.fields().items()
+		}
+		base_dep = build_filter_dependency(model, filters_dict, param_overrides)
 
 		if not cls._normalized_or_groups:
 			return base_dep
@@ -198,36 +219,38 @@ class FilterSet:
 		return _combined
 
 	@classmethod
-	def options_schema(cls) -> dict:
+	def options_schema(cls) -> dict[str, dict]:
 		result = {}
+
 		for k, v in cls.fields().items():
-			param_key = k.replace("__", "_")
-			entry: dict = {"lookups": [l.value for l in v.lookups]}
+			choices = None
+			value_key = None
+			label_key = None
 
 			if v.choices is not None:
 				if isinstance(v.choices, type) and issubclass(v.choices, LabeledEnum):
-					entry["choices"] = [{"value": c.value, "label": c.label} for c in v.choices]
-
+					choices = [{"value": c.value, "label": c.label} for c in v.choices]
 				elif isinstance(v.choices, type) and issubclass(v.choices, Enum):
-					entry["choices"] = [{"value": c.value} for c in v.choices]
-
+					choices = [{"value": c.value} for c in v.choices]
 				else:
-					entry["choices"] = [
-						c if isinstance(c, dict) else {"value": c}
-						for c in v.choices
-					]
-				entry["value_key"] = "value"
-				entry["label_key"] = "label"
+					choices = [c if isinstance(c, dict) else {"value": c} for c in v.choices]
+				value_key = "value"
+				label_key = "label"
 
 			if v.source is not None:
-				entry["source"] = v.source
-				entry["value_key"] = v.value_key
-				entry["label_key"] = v.label_key
+				value_key = v.value_key
+				label_key = v.label_key
 
-			entry["widget"] = v.widget or _detect_widget(v)
-			entry["priority"] = v.priority.value
-			if v.label is not None:
-				entry["label"] = v.label
+			schema = FilterFieldSchema(
+				lookups=[l.value for l in v.lookups],
+				choices=choices,
+				value_key=value_key,
+				label_key=label_key,
+				source=v.source,
+				widget=v.widget or _detect_widget(v),
+				priority=v.priority.value,
+				label=v.label,
+			)
+			result[cls._param_name(k)] = schema.model_dump(by_alias=True, exclude_none=True)
 
-			result[param_key] = entry
 		return result

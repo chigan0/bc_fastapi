@@ -12,14 +12,16 @@ from .utils import validate_model_fields, resolve_filter_field
 # ── Filters ───────────────────────────────────────────────────────────
 
 
-def build_filter_dependency(model, filters: dict[str, list[Lookup]]):
+def build_filter_dependency(model, filters: dict[str, list[Lookup]], param_overrides: dict[str, str] | None = None):
 	"""
 	Build a FastAPI dependency from model + filters dict.
 
 	Supports relationship traversal via '__':
 	    filters={"facility__uuid": [Lookup.exact]}
-	    → query param ?facility_uuid=<UUID>
+	    → query param ?facilityUuid=<UUID>
 	    → clause: Model.facility.has(Facility.uuid == val)
+
+	param_overrides: optional mapping field_name → query param name (e.g. camelCase).
 	"""
 	validate_model_fields(model, filters.keys(), context="Filter")
 
@@ -37,13 +39,16 @@ def build_filter_dependency(model, filters: dict[str, list[Lookup]]):
 		py_type, clause_builder = resolve_filter_field(model, field_name)
 		resolved[field_name] = (py_type, clause_builder, lookups)
 
+	_overrides = param_overrides or {}
+
+	def _base(field_name: str) -> str:
+		return _overrides.get(field_name, field_name.replace("__", "_"))
+
 	# Build Pydantic fields: {param_name: (Optional[type], Query(None))}
 	schema_fields: dict = {}
 
 	for field_name, (py_type, _, lookups) in resolved.items():
-		# facility__uuid → facility_uuid (for query param name)
-		param_base = field_name.replace("__", "_")
-
+		param_base = _base(field_name)
 		for lookup in lookups:
 			param = param_base if lookup == Lookup.exact else f"{param_base}__{lookup.value}"
 			schema_fields[param] = (Optional[py_type], Query(None))
@@ -54,7 +59,7 @@ def build_filter_dependency(model, filters: dict[str, list[Lookup]]):
 		clauses = []
 
 		for field_name, (_, clause_builder, lookups) in resolved.items():
-			param_base = field_name.replace("__", "_")
+			param_base = _base(field_name)
 
 			for lookup in lookups:
 				param = param_base if lookup == Lookup.exact else f"{param_base}__{lookup.value}"
