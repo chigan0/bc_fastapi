@@ -147,6 +147,11 @@ class CrudRouter:
 
             _list_schema = self.list_schema or self.response_schema
 
+            _response_model = (
+                list[_list_schema] if not list_cfg.paginated
+                else ListResponse[_list_schema]
+            )
+
             router.add_api_route(
                 "/",
                 make_list(
@@ -158,9 +163,10 @@ class CrudRouter:
                     enrich_dep=list_cfg.list_enrich,
                     page_size=list_cfg.page_size,
                     max_page_size=list_cfg.max_page_size,
+                    paginated=list_cfg.paginated,
                 ),
                 methods=["GET"],
-                response_model=ListResponse[_list_schema],
+                response_model=_response_model,
                 dependencies=list_cfg.dependencies,
                 name=f"{resource}_list",
                 summary=list_cfg.summary,

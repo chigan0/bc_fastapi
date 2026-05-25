@@ -50,6 +50,7 @@ class RouteConfig:
     default_ordering: str = "id"
     page_size: int = 50
     max_page_size: int = 200
+    paginated: bool = True
     owner_field: str | None = None
     scope_permission: str | None = None
     list_enrich: Callable | None = None  # dep → (dto, raw) → dto

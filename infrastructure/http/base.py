@@ -1,3 +1,4 @@
+import asyncio
 from typing import TypeVar, Type, Optional
 
 import httpx
@@ -7,10 +8,25 @@ from bc_fastapi.core.debug import debug_print
 T = TypeVar("T")
 
 class HttpClient:
-	def __init__(self, base_url: str, /, *, timeout: float | int = httpx.Timeout(timeout=10.0)):
+	def __init__(
+		self,
+		base_url: str,
+		/,
+		*,
+		timeout: float | int = 10.0,
+		max_concurrency: int = 5,
+	):
 		self.base_url = base_url
-		self.timeout = timeout
-  
+		self._semaphore = asyncio.Semaphore(max_concurrency)
+		self._client = httpx.AsyncClient(
+			base_url=base_url,
+			timeout=httpx.Timeout(timeout=timeout),
+		)
+
+	async def close(self) -> None:
+		if not self._client.is_closed:
+			await self._client.aclose()
+
 	@staticmethod
 	def _clean(d: Optional[dict]) -> Optional[dict]:
 		if not d:
@@ -32,9 +48,9 @@ class HttpClient:
 		params = self._clean(params)
 		json = self._clean(json)
 
-		try:
-			async with httpx.AsyncClient(timeout=self.timeout) as client:
-				r = await client.request(method, url, params=params, json=json, **kwargs)
+		async with self._semaphore:
+			try:
+				r = await self._client.request(method, url, params=params, json=json, **kwargs)
 				debug_print(str(r.request.url), label="HTTP Request")
 				r.raise_for_status()
 
@@ -51,12 +67,12 @@ class HttpClient:
 
 				return data
 
-		except httpx.HTTPStatusError as exc:
-			raise RuntimeError(
-				f"External API error {exc.response.status_code}: {exc.response.text[:500]}"
-			) from exc
-		except Exception as exc:
-			raise RuntimeError(f"External API error: {url}") from exc
+			except httpx.HTTPStatusError as exc:
+				raise RuntimeError(
+					f"External API error {exc.response.status_code}: {exc.response.text[:500]}"
+				) from exc
+			except Exception as exc:
+				raise RuntimeError(f"External API error: {url}") from exc
 
 	async def get(self, path: str, /, query: Optional[dict] = None, response_model: Optional[Type[T]] = None, **kwargs) -> T:
 		return await self.request("GET", path, response_model=response_model, params=query, **kwargs)
