@@ -51,9 +51,11 @@ class BcOrGroup:
 
 		?search=ТОО → WHERE (name_ru ILIKE '%ТОО%' OR name_kz ILIKE '%ТОО%')
 	"""
-	def __init__(self, param: str, fields: list):
+	def __init__(self, param: str, fields: list, priority: FilterPriority = FilterPriority.low, label: str | None = None):
 		self.param = param
 		self.fields = fields
+		self.priority = priority
+		self.label = label
 
 
 def _detect_widget(field: FilterField) -> str:
@@ -160,11 +162,11 @@ class FilterSet:
 		raw_or_groups = getattr(getattr(cls, "Config", None), "or_groups", [])
 
 		cls._normalized_or_groups = [
-			(g.param, [_normalize_or_item(i, fields_map) for i in g.fields])
+			(g.param, [_normalize_or_item(i, fields_map) for i in g.fields], g.priority, g.label)
 			for g in raw_or_groups
 		]
 		cls._or_group_fields = {
-			name for _, fields in cls._normalized_or_groups for name, _ in fields
+			name for _, fields, *_ in cls._normalized_or_groups for name, _ in fields
 		}
 
 	@classmethod
@@ -182,7 +184,7 @@ class FilterSet:
 		filters_dict = {
 			(v.field or k): v.lookups
 			for k, v in cls.fields().items()
-			if (v.field or k) not in cls._or_group_fields
+			if k not in cls._or_group_fields
 		}
 		param_overrides = {
 			(v.field or k): cls._param_name(v.field or k)
@@ -193,7 +195,7 @@ class FilterSet:
 		if not cls._normalized_or_groups:
 			return base_dep
 
-		or_deps = [build_or_group_dependency(model, param, fields) for param, fields in cls._normalized_or_groups]
+		or_deps = [build_or_group_dependency(model, param, fields) for param, fields, *_ in cls._normalized_or_groups]
 
 		def _combined(
 			base: list = Depends(base_dep),
@@ -221,8 +223,12 @@ class FilterSet:
 	@classmethod
 	def options_schema(cls) -> dict[str, dict]:
 		result = {}
+		fields_map = cls.fields()
 
-		for k, v in cls.fields().items():
+		for k, v in fields_map.items():
+			if k in cls._or_group_fields:
+				continue
+
 			choices = None
 			value_key = None
 			label_key = None
@@ -252,5 +258,14 @@ class FilterSet:
 				label=v.label,
 			)
 			result[cls._param_name(k)] = schema.model_dump(by_alias=True, exclude_none=True)
+
+		for param, fields, priority, label in cls._normalized_or_groups:
+			_, first_lookup = fields[0]
+			result[param] = FilterFieldSchema(
+				lookups=[first_lookup.value],
+				widget="input",
+				priority=priority.value,
+				label=label,
+			).model_dump(by_alias=True, exclude_none=True)
 
 		return result

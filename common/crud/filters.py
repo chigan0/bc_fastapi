@@ -50,7 +50,7 @@ def build_filter_dependency(model, filters: dict[str, list[Lookup]], param_overr
 	for field_name, (py_type, _, lookups) in resolved.items():
 		param_base = _base(field_name)
 		for lookup in lookups:
-			param = param_base if lookup == Lookup.exact else f"{param_base}__{lookup.value}"
+			param = param_base if (lookup == Lookup.exact or len(lookups) == 1) else f"{param_base}__{lookup.value}"
 			schema_fields[param] = (Optional[py_type], Query(None))
 
 	schema = create_model(f"{model.__name__}FilterSchema", **schema_fields)
@@ -62,7 +62,7 @@ def build_filter_dependency(model, filters: dict[str, list[Lookup]], param_overr
 			param_base = _base(field_name)
 
 			for lookup in lookups:
-				param = param_base if lookup == Lookup.exact else f"{param_base}__{lookup.value}"
+				param = param_base if (lookup == Lookup.exact or len(lookups) == 1) else f"{param_base}__{lookup.value}"
 				val = getattr(params, param)
 
 				if val is not None:

@@ -30,3 +30,5 @@ def generate_number(prefix: str, length: int = 6, mode: GenMode = GenMode.DIGITS
 	charset = _CHARSETS[mode]
 	body = "".join(random.choices(charset, k=length))
 	return f"{prefix.upper()}-{body}"
+
+print(generate_number("BC-CONST"))

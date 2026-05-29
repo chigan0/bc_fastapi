@@ -1,7 +1,8 @@
+from datetime import date
 from typing import Annotated
 
 from email_validator import validate_email, EmailNotValidError
-from pydantic import GetCoreSchemaHandler
+from pydantic import BeforeValidator, GetCoreSchemaHandler
 from pydantic_core import core_schema
 
 from bc_fastapi.core.context import get_request_base_url
@@ -59,3 +60,14 @@ class _LowerEmailMarker:
 
 
 LowerEmail = Annotated[str, _LowerEmailMarker]
+
+
+def _parse_date(v: object) -> date:
+	if isinstance(v, date):
+		return v
+	if isinstance(v, str):
+		return date.fromisoformat(v)
+	raise ValueError(f"Неверный формат даты: {v!r}")
+
+
+ISODate = Annotated[date, BeforeValidator(_parse_date)]

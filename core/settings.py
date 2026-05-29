@@ -56,9 +56,14 @@ class CORSConfig(BaseModel):
 	allow_origin_regex: str | None = r"https?://.*\.oks\.group"
 
 
+class RedisConfig(BaseModel):
+	url: str = "redis://localhost:6379/0"
+
+
 class CoreSettings(BaseSettings):
 	product: str = "bc-core"
 	project_name: str = "BC Core"
+	bc_version: str = "0.2.0"
 	version: str = "0.0.1"
 	debug: bool = True
 
@@ -80,6 +85,7 @@ class CoreSettings(BaseSettings):
 	oauth: Optional[OAuthConfig] = None
 	cookie: CookieConfig = CookieConfig()
 	cors: CORSConfig = CORSConfig()
+	bc_redis: Optional[RedisConfig] = None
 
 	model_config = SettingsConfigDict(
 		env_file=".env",

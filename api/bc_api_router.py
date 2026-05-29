@@ -7,6 +7,8 @@ from fastapi import APIRouter
 from fastapi import params as fastapi_params
 from pydantic import BaseModel, TypeAdapter
 
+from bc_fastapi.common.rate_limit import StatusBlockConfig, make_status_block_route
+
 
 def _detect_body(func: Callable) -> type[BaseModel] | None:
     try:
@@ -88,11 +90,15 @@ class BCApiRouter(APIRouter):
 
     def _wrap(self, method: str, path: str, query, headers, filter_class, **kwargs) -> Callable:
         response_model = kwargs.get("response_model")
+
+        status_blocks: list[StatusBlockConfig] | None = kwargs.pop("status_blocks", None)
+        if status_blocks:
+            kwargs["route_class_override"] = make_status_block_route(status_blocks)
+
         _super = super()
-        parent = getattr(_super, method)(path, **kwargs)
 
         def decorator(func: Callable) -> Callable:
-            parent(func)
+            _super.add_api_route(path, func, methods=[method.upper()], **kwargs)
             schema = _build_method_schema(func, response_model, query, headers, filter_class)
             self._register_options(path, method, schema)
             return func

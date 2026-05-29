@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from bc_fastapi.common.logger import LoggerManager
 from bc_fastapi.common.security import AuthManager
 from bc_fastapi.common.security.dto import AccessTokenPayload
+from bc_fastapi.infrastructure.redis import init_redis, close_redis
 from bc_fastapi.core.database import init_database, check_database_connection
 from bc_fastapi.core.settings import get_settings
 
@@ -44,8 +45,15 @@ async def lifespan(app: FastAPI):
 		init_database()
 		await check_database_connection()
 
-	if _extra_lifespan:
-		async with _extra_lifespan(app):
+	if settings.bc_redis:
+		await init_redis(settings.bc_redis.url)
+
+	try:
+		if _extra_lifespan:
+			async with _extra_lifespan(app):
+				yield
+		else:
 			yield
-	else:
-		yield
+	finally:
+		if settings.bc_redis:
+			await close_redis()

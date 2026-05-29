@@ -6,6 +6,8 @@ from typing import Any
 from pydantic import Field
 from pydantic.fields import FieldInfo
 
+from bc_fastapi.common.enums import LabeledEnum
+
 
 class BCComponent(StrEnum):
 	INPUT       = "input"
@@ -29,6 +31,10 @@ _AUTO_COMPONENT: dict[str, BCComponent] = {
 }
 
 
+def _resolve_choices(choices: type[LabeledEnum]) -> list[dict]:
+	return [{"value": c.value, "label": c.label} for c in choices]
+
+
 def _make_schema_extra(
 	component: BCComponent | None,
 	source: str | None,
@@ -39,16 +45,18 @@ def _make_schema_extra(
 	order: int | None,
 	hidden: bool,
 	readonly: bool,
+	choices: type[LabeledEnum] | None,
 ) -> callable:
+	resolved_choices = _resolve_choices(choices) if choices is not None else None
+
 	def schema_extra(schema: dict) -> None:
 		if component:
 			resolved = component
 		elif schema.get("format") == "uuid":
 			resolved = BCComponent.SELECT
-			
 		else:
 			resolved = _AUTO_COMPONENT.get(schema.get("type", "string"), BCComponent.INPUT)
-		
+
 		schema["x-component"] = resolved
 
 		if source:
@@ -56,12 +64,15 @@ def _make_schema_extra(
 			schema["x-label-field"] = label_field
 			schema["x-value-field"] = value_field
 
+		if resolved_choices is not None:
+			schema["x-options"] = resolved_choices
+
 		if label is not None:
 			schema["x-label"] = label
 
 		if placeholder is not None:
 			schema["x-placeholder"] = placeholder
-		
+
 		if order is not None:
 			schema["x-order"] = order
 
@@ -84,6 +95,7 @@ def bc_field(
 	order: int | None = None,
 	hidden: bool = False,
 	readonly: bool = False,
+	choices: type[LabeledEnum] | None = None,
 	default: Any = ...,
 	**kwargs,
 ) -> FieldInfo:
@@ -91,7 +103,7 @@ def bc_field(
 		default,
 		json_schema_extra=_make_schema_extra(
 			component, source, label_field, value_field,
-			label, placeholder, order, hidden, readonly,
+			label, placeholder, order, hidden, readonly, choices,
 		),
 		**kwargs,
 	)
