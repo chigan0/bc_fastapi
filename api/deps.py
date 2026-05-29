@@ -48,8 +48,6 @@ class RequirePermission:
 		user_perms = set(token_payload["permissions"])
 		missing = [r for r in self.required if r.permission not in user_perms]
 
-		print(token_payload)
-
 		if missing:
 			raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 

@@ -31,4 +31,3 @@ def generate_number(prefix: str, length: int = 6, mode: GenMode = GenMode.DIGITS
 	body = "".join(random.choices(charset, k=length))
 	return f"{prefix.upper()}-{body}"
 
-print(generate_number("BC-CONST"))
