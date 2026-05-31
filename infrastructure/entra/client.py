@@ -3,6 +3,7 @@ import secrets
 import time
 
 from bc_fastapi.infrastructure.http.base import HttpClient
+from bc_fastapi.infrastructure.code_registry import CodeRegistry
 from .token_cache.base import TokenCache
 from .token_cache.file import FileTokenCache
 from .enums import MailBodyType
@@ -12,8 +13,6 @@ GRAPH_API_URL = "https://graph.microsoft.com/v1.0"
 
 
 class EntraIDClient(HttpClient):
-	_states: dict[str, float] = {}
-
 	def __init__(
 		self,
 		client_id: str,
@@ -21,6 +20,7 @@ class EntraIDClient(HttpClient):
 		tenant_id: str,
 		redirect_uri: str = "",
 		cache: TokenCache | None = None,
+		state_registry: CodeRegistry | None = None,
 	):
 		self.client_id = client_id
 		self.client_secret = client_secret
@@ -28,6 +28,8 @@ class EntraIDClient(HttpClient):
 		self.redirect_uri = redirect_uri
 		self._cache = cache or FileTokenCache()
 		self._cache_key = f"{client_id}:{tenant_id}"
+		self._state_registry = state_registry
+		self._states: dict[str, float] = {}
 
 		super().__init__(f"https://login.microsoftonline.com/{self.tenant_id}/oauth2/v2.0")
 
@@ -57,12 +59,13 @@ class EntraIDClient(HttpClient):
 	def authorize_url(self) -> str:
 		return f"{self.base_url}/authorize"
 
-	def get_authorization_url(self, state: str | None = None) -> str:
-		if state is None:
-			state = secrets.token_urlsafe(32)
-
-		self._cleanup_states()
-		self._states[state] = time.time()
+	async def get_authorization_url(self, state: str | None = None) -> str:
+		if self._state_registry:
+			state = await self._state_registry.issue(payload=True)
+		else:
+			state = state or secrets.token_urlsafe(32)
+			self._cleanup_states()
+			self._states[state] = time.time()
 
 		params = {
 			"client_id": self.client_id,
@@ -79,13 +82,14 @@ class EntraIDClient(HttpClient):
 		now = time.time()
 		self._states = {s: t for s, t in self._states.items() if now - t < STATE_TTL}
 
-	def validate_state(self, state: str) -> bool:
-		return state in self._states and time.time() - self._states[state] < STATE_TTL
+	async def consume_state(self, state: str) -> bool:
+		if self._state_registry:
+			return await self._state_registry.consume(state) is not None
 
-	def consume_state(self, state: str) -> bool:
-		if self.validate_state(state):
+		if state in self._states and time.time() - self._states[state] < STATE_TTL:
 			del self._states[state]
 			return True
+
 		self._states.pop(state, None)
 		return False
 

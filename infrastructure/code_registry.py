@@ -33,9 +33,11 @@ class CodeRegistry:
 
 		if self._mode is RegistryMode.REDIS_REQUIRED:
 			redis = self._require_redis(redis)
-			await redis.set(self._key(code), json.dumps(payload), ex=self.ttl)
-		elif redis is not None:
-			await redis.set(self._key(code), json.dumps(payload), ex=self.ttl)
+			await redis.set(
+				self._key(code), 
+				json.dumps(payload), ex=self.ttl
+			)
+
 		else:
 			self._cleanup()
 			self._codes[code] = (time.time(), payload)
