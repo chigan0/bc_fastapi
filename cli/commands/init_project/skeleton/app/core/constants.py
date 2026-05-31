@@ -1,0 +1,2 @@
+PROJECT_NAME: str = "{{PROJECT_NAME}}"
+PROJECT_SLUG: str = "{{PROJECT_SLUG}}"

@@ -1,3 +1,5 @@
+from enum import Enum
+
 from ..common.enums import LabeledEnum
 
 class ChangeRequestType(LabeledEnum):
@@ -16,3 +18,8 @@ class ChangeRequestStatus(LabeledEnum):
 class ReviewVote(LabeledEnum):
 	APPROVED = "APPROVED", "Согласовано"
 	REJECTED = "REJECTED", "Отклонено"
+
+
+class RegistryMode(Enum):
+	REDIS_REQUIRED = "redis_required"
+	FALLBACK = "fallback"
