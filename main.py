@@ -8,7 +8,8 @@ from bc_fastapi.api.router import g_init_router
 from bc_fastapi.core.settings import CoreSettings, init_settings
 from bc_fastapi.core.lifespan import lifespan, set_extra_lifespan
 from bc_fastapi.core.database.all_models import load_all_models
-from bc_fastapi.core.context import set_request_base_url
+from bc_fastapi.core.context import set_request_base_url, set_client_timezone
+from bc_fastapi.core.client_ip import set_client_ip
 
 
 def init_core_bc(
@@ -38,6 +39,8 @@ def init_core_bc(
 	@app.middleware("http")
 	async def request_context_middleware(request: Request, call_next):
 		set_request_base_url(str(request.base_url).rstrip("/"))
+		set_client_ip(request)
+		set_client_timezone(request.headers.get("X-Timezone"))
 		return await call_next(request)
 
 	# --- Global Middleware ---

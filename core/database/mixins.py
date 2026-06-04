@@ -20,7 +20,11 @@ class TimestampMixin:
 		server_default=func.now(), onupdate=func.now(), server_onupdate=func.now()
 	)
 
- 
+
+class IsActive:
+	is_active: Mapped[bool] = mapped_column(default=True)
+
+
 class UUIDMixin:
 	uuid: Mapped[UUID] = mapped_column(
 		# PG_UUID(as_uuid=True),

@@ -1,3 +1,4 @@
+import random
 import shutil
 import subprocess
 from pathlib import Path
@@ -40,6 +41,8 @@ class InitProjectCommand(BaseCommand):
 		if not project_slug:
 			project_slug = project_name.lower().replace(" ", "-")
 
+		random_port = str(random.randint(8000, 9999))
+
 		target = Path.cwd()
 		skeleton = Path(__file__).parent / "skeleton"
 
@@ -65,6 +68,7 @@ class InitProjectCommand(BaseCommand):
 			content = src_file.read_text(encoding="utf-8")
 			content = content.replace("{{PROJECT_NAME}}", project_name)
 			content = content.replace("{{PROJECT_SLUG}}", project_slug)
+			content = content.replace("{{RANDOM_PORT}}", random_port)
 			content = content.replace("{{OAUTH_SECRET_KEY}}", generate_number("BC", length=40, mode=GenMode.MIX))
 			dst.write_text(content, encoding="utf-8")
 			print(f"  + {rel}")

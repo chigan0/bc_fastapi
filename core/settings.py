@@ -6,9 +6,11 @@ from typing import Optional, Callable
 from pydantic import BaseModel, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Определяем абсолютный путь до корня проекта (на 1-2 уровня выше этого файла, подстрой под себя)
 LIB_DIR = Path(__file__).resolve().parent.parent
 BASE_DIR = LIB_DIR.parent
+
+_LIB_VERSION_FILE = LIB_DIR / "VERSION"
+_LIB_VERSION = _LIB_VERSION_FILE.read_text().strip() if _LIB_VERSION_FILE.exists() else "0.0.0"
 
 class DatabaseConfig(BaseModel):
 	host: str
@@ -63,7 +65,7 @@ class RedisConfig(BaseModel):
 class CoreSettings(BaseSettings):
 	product: str = "bc-core"
 	project_name: str = "BC Core"
-	bc_version: str = "0.2.0"
+	bc_version: str = _LIB_VERSION
 	version: str = "0.0.1"
 	debug: bool = True
 

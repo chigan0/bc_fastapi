@@ -1,7 +1,8 @@
 import inspect
 import json
-from datetime import datetime
+from datetime import datetime, UTC
 from typing import Optional, Callable, Any
+from zoneinfo import ZoneInfo
 
 import aiofiles
 from anyio import Path
@@ -60,6 +61,13 @@ def save_file(path: str, content: str):
 		file.write(content)
 
 
+def utcnow(tz: ZoneInfo | None = None, strip_tz: bool = True) -> datetime:
+	dt = datetime.now(UTC)
+	if tz is not None:
+		dt = dt.astimezone(tz)
+	return dt.replace(tzinfo=None) if strip_tz else dt
+
+
 def time2str(datetime: datetime):
 	return datetime.strftime("%H:%M:%S")
 
@@ -69,17 +77,18 @@ def date2str(datetime: datetime):
 
 
 async def call_sync_or_async(fn: Callable, *args) -> Any:
-    """Вызывает sync или async callable прозрачно."""
-    result = fn(*args)
-    if inspect.isawaitable(result):
-        return await result
-    return result
+	"""Вызывает sync или async callable прозрачно."""
+	result = fn(*args)
+	if inspect.isawaitable(result):
+		return await result
+	return result
 
 
 def add_sender_prefix(message: str, sender: str):
 	days_short = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
-	week_day = days_short[datetime.today().weekday()]
-	date_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+	now = utcnow()
+	week_day = days_short[now.weekday()]
+	date_str = now.strftime("%Y-%m-%d %H:%M:%S")
 
 	debug_print(f"{date_str} {week_day}", label="sender_prefix")
 	return f"[{date_str}, {week_day}] {sender}: " + message

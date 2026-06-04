@@ -1,26 +1,34 @@
-from typing import Set
+_DEFAULT_GROUP = "__default__"
+
 
 class PermissionRegistry:
     """Глобальный реестр всех permissions из всех модулей."""
-    _permissions: Set[str] = set()
+    _permissions: dict[str, set[str]] = {}
 
     @classmethod
     def get_all(cls) -> list[str]:
-        return list(cls._permissions)
+        result: set[str] = set()
+        for perms in cls._permissions.values():
+            result |= perms
+        return list(result)
 
     @classmethod
-    def register(cls, permission: str) -> None:
-        cls._permissions.add(permission)
+    def get_group(cls, group: str) -> list[str]:
+        return list(cls._permissions.get(group, set()))
+
+    @classmethod
+    def register(cls, permission: str, group: str = _DEFAULT_GROUP) -> None:
+        cls._permissions.setdefault(group, set()).add(permission)
 
 
 class _Auto:
-    """Marker for auro-gen permission name."""
+    """Marker for auto-gen permission name."""
     __slots__ = ()
 
 
 def auto() -> str:
     """Marker: the values will be '{prefix}:{attr.lower()}'."""
-    return _Auto()
+    return _Auto()  # type: ignore[return-value]
 
 
 class ModulePermissions:
@@ -28,13 +36,16 @@ class ModulePermissions:
 
     Пример::
 
-        class TicketPerms(ModulePermissions, prefix="tickets"):
-            CREATE = auto()        # -> "tickets:create"
-            READ = auto()          # -> "tickets:read"
-            EXPORT_PDF = auto()    # -> "tickets:export_pdf"
-            SPECIAL = "custom:name"  # -> "custom:name"
+        class TicketPerms(ModulePermissions, prefix="tickets", group="tickets"):
+            CREATE = auto()      # -> "tickets:create"
+            READ = auto()        # -> "tickets:read"
+            SPECIAL = "custom"   # -> "custom"
+
+        PermissionRegistry.get_group("tickets")  # ["tickets:create", "tickets:read", "custom"]
+        PermissionRegistry.get_all()             # все права всех групп
     """
-    def __init_subclass__(cls, prefix: str = "", **kwargs):
+
+    def __init_subclass__(cls, prefix: str = "", group: str = _DEFAULT_GROUP, **kwargs):
         super().__init_subclass__(**kwargs)
 
         for key, value in list(cls.__dict__.items()):
@@ -51,4 +62,4 @@ class ModulePermissions:
                 setattr(cls, key, value)
 
             if isinstance(value, str):
-                PermissionRegistry.register(value)
+                PermissionRegistry.register(value, group=group)
