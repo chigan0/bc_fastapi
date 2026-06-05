@@ -60,6 +60,20 @@ class CORSConfig(BaseModel):
 
 class RedisConfig(BaseModel):
 	url: str = "redis://localhost:6379/0"
+	max_connections: int = 20
+	socket_connect_timeout: float = 5.0
+	socket_timeout: float = 5.0
+	retry_on_timeout: bool = True
+	health_check_interval: int = 30
+
+	def connection_kwargs(self) -> dict:
+		return {
+			"max_connections": self.max_connections,
+			"socket_connect_timeout": self.socket_connect_timeout,
+			"socket_timeout": self.socket_timeout,
+			"retry_on_timeout": self.retry_on_timeout,
+			"health_check_interval": self.health_check_interval,
+		}
 
 
 class CoreSettings(BaseSettings):

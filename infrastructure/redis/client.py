@@ -11,8 +11,8 @@ class RedisClient:
 	def __init__(self) -> None:
 		self._redis: Redis | None = None
 
-	async def init(self, url: str) -> None:
-		self._redis = Redis.from_url(url, decode_responses=False)
+	async def init(self, url: str, **kwargs) -> None:
+		self._redis = Redis.from_url(url, decode_responses=False, **kwargs)
 		debug_print(label=f"REDIS - {url} status: {await self._redis.ping()}")
 
 	async def close(self) -> None:
