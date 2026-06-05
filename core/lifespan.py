@@ -46,7 +46,7 @@ async def lifespan(app: FastAPI):
 		await check_database_connection()
 
 	if settings.bc_redis:
-		await init_redis(settings.bc_redis.url, **settings.bc_redis.connection_kwargs())
+		await init_redis(settings.bc_redis.url, blocking=settings.bc_redis.blocking, **settings.bc_redis.connection_kwargs())
 
 	try:
 		if _extra_lifespan:

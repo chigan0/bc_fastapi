@@ -60,7 +60,9 @@ class CORSConfig(BaseModel):
 
 class RedisConfig(BaseModel):
 	url: str = "redis://localhost:6379/0"
+	blocking: bool = True
 	max_connections: int = 20
+	timeout: float = 5.0
 	socket_connect_timeout: float = 5.0
 	socket_timeout: float = 5.0
 	retry_on_timeout: bool = True
@@ -69,6 +71,7 @@ class RedisConfig(BaseModel):
 	def connection_kwargs(self) -> dict:
 		return {
 			"max_connections": self.max_connections,
+			"timeout": self.timeout,
 			"socket_connect_timeout": self.socket_connect_timeout,
 			"socket_timeout": self.socket_timeout,
 			"retry_on_timeout": self.retry_on_timeout,

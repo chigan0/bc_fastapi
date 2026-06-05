@@ -1,6 +1,7 @@
 from typing import Callable, Awaitable, TypeVar
 
 from redis.asyncio import Redis
+from redis.asyncio.connection import BlockingConnectionPool, ConnectionPool
 
 from ...core.debug import debug_print
 
@@ -11,8 +12,10 @@ class RedisClient:
 	def __init__(self) -> None:
 		self._redis: Redis | None = None
 
-	async def init(self, url: str, **kwargs) -> None:
-		self._redis = Redis.from_url(url, decode_responses=False, **kwargs)
+	async def init(self, url: str, blocking: bool = True, **kwargs) -> None:
+		pool_cls = BlockingConnectionPool if blocking else ConnectionPool
+		pool = pool_cls.from_url(url, decode_responses=False, **kwargs)
+		self._redis = Redis(connection_pool=pool)
 		debug_print(label=f"REDIS - {url} status: {await self._redis.ping()}")
 
 	async def close(self) -> None:
