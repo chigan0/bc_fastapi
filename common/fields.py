@@ -40,6 +40,7 @@ def _make_schema_extra(
 	source: str | None,
 	label_field: str,
 	value_field: str,
+	search_param: str,
 	label: str | None,
 	placeholder: str | None,
 	order: int | None,
@@ -60,9 +61,10 @@ def _make_schema_extra(
 		schema["x-component"] = resolved
 
 		if source:
-			schema["x-source"]      = source
-			schema["x-label-field"] = label_field
-			schema["x-value-field"] = value_field
+			schema["x-source"]        = source
+			schema["x-label-field"]   = label_field
+			schema["x-value-field"]   = value_field
+			schema["x-search-param"]  = search_param
 
 		if resolved_choices is not None:
 			schema["x-options"] = resolved_choices
@@ -90,6 +92,7 @@ def bc_field(
 	source: str | None = None,
 	label_field: str = "name",
 	value_field: str = "uuid",
+	search_param: str = "search",
 	label: str | None = None,
 	placeholder: str | None = None,
 	order: int | None = None,
@@ -102,7 +105,7 @@ def bc_field(
 	return Field(
 		default,
 		json_schema_extra=_make_schema_extra(
-			component, source, label_field, value_field,
+			component, source, label_field, value_field, search_param,
 			label, placeholder, order, hidden, readonly, choices,
 		),
 		**kwargs,
