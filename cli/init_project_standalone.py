@@ -4,6 +4,7 @@ Standalone project initializer. Works without app, FastAPI, or DB.
 Usage:
     python3 -m bc_fastapi.cli.init_project_standalone
 """
+import random
 from pathlib import Path
 
 
@@ -19,6 +20,8 @@ def main():
 	project_slug = input("Project slug (e.g. oks-pulse): ").strip().lower()
 	if not project_slug:
 		project_slug = project_name.lower().replace(" ", "-")
+
+	random_port = str(random.randint(8000, 9999))
 
 	target = Path.cwd()
 
@@ -41,6 +44,7 @@ def main():
 		content = src_file.read_text(encoding="utf-8")
 		content = content.replace("{{PROJECT_NAME}}", project_name)
 		content = content.replace("{{PROJECT_SLUG}}", project_slug)
+		content = content.replace("{{RANDOM_PORT}}", random_port)
 		dst.write_text(content, encoding="utf-8")
 		print(f"  + {rel}")
 
