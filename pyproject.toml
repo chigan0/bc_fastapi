@@ -1,0 +1,10 @@
+[tool.ruff]
+indent-width = 4
+
+[tool.ruff.format]
+indent-style = "tab"
+quote-style = "double"
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+ignore = ["E101", "W191"]

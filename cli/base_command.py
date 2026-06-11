@@ -14,7 +14,7 @@ class BaseCommandMeta(ABCMeta):
 	
 class BaseCommand(ABC, metaclass=BaseCommandMeta):
 	__abstract__ = True
-    
+	
 	@property
 	@abstractmethod
 	def name(self) -> str:

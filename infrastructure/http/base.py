@@ -34,16 +34,16 @@ class HttpClient:
 		return {k: v for k, v in d.items() if v not in (None, "", [], {})}
 
 	async def request(
-     	self,
-    	method: str,
-     	path: str,
+		self,
+		method: str,
+		path: str,
 		*,
 		response_model: Optional[Type[T]] = None,
 		params: Optional[dict] = None,
 		json: Optional[dict] = None,
 		raw: bool = False,
-    	**kwargs
-    ) -> T | dict | httpx.Response:
+		**kwargs
+	) -> T | dict | httpx.Response:
 		url = path if path.startswith("http") else f"{self.base_url}{path}"
 		params = self._clean(params)
 		json = self._clean(json)

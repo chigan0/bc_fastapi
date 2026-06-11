@@ -22,23 +22,23 @@ class BaseCrudService(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
 	Базовый сервис с готовым CRUD. Переопределяй любой метод в наследнике.
 
 	Режимы удаления:
-	    delete_mode = "soft"  — помечает запись (дефолт)
-	    delete_mode = "hard"  — физически удаляет
+		delete_mode = "soft"  — помечает запись (дефолт)
+		delete_mode = "hard"  — физически удаляет
 
 	Настройка soft delete:
-	    soft_delete_field = "is_deleted"   # поле модели
-	    soft_delete_value = True           # значение при удалении
+		soft_delete_field = "is_deleted"   # поле модели
+		soft_delete_value = True           # значение при удалении
 
-	    # Или через status:
-	    soft_delete_field = "status"
-	    soft_delete_value = "deleted"
+		# Или через status:
+		soft_delete_field = "status"
+		soft_delete_value = "deleted"
 
 	Пример:
-	    class TicketService(BaseCrudService[Ticket, TicketCreate, TicketUpdate]):
-	        model = Ticket
-	        delete_mode = "soft"            # дефолт, можно не писать
-	        soft_delete_field = "is_deleted"
-	        soft_delete_value = True
+		class TicketService(BaseCrudService[Ticket, TicketCreate, TicketUpdate]):
+			model = Ticket
+			delete_mode = "soft"            # дефолт, можно не писать
+			soft_delete_field = "is_deleted"
+			soft_delete_value = True
 	"""
 
 	model: Type[ModelType]

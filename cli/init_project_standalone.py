@@ -2,7 +2,7 @@
 Standalone project initializer. Works without app, FastAPI, or DB.
 
 Usage:
-    python3 -m bc_fastapi.cli.init_project_standalone
+	python3 -m bc_fastapi.cli.init_project_standalone
 """
 import random
 from pathlib import Path

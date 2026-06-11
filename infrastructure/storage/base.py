@@ -33,7 +33,7 @@ class FileStorage(ABC):
 	async def read(self, storage_path: str) -> bytes:
 		"""Прочитать файл по storage_path.
 		TODO: заменить на async-генератор чанков для StreamingResponse
-		      чтобы не грузить большие файлы целиком в память.
+			  чтобы не грузить большие файлы целиком в память.
 		"""
 		...
 

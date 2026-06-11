@@ -6,7 +6,7 @@ from bc_fastapi.core.database.mixins import UUIDMixin, TimestampMixin, SoftDelet
 
 
 class {{MODULE_NAME.capitalize}}Model(Base, UUIDMixin, TimestampMixin, SoftDeleteMixin):
-    __tablename__ = "{{MODULE_NAME}}_items"
+	__tablename__ = "{{MODULE_NAME}}_items"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    # name: Mapped[str] = mapped_column(String(255))
+	id: Mapped[int] = mapped_column(primary_key=True)
+	# name: Mapped[str] = mapped_column(String(255))

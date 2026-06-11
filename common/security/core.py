@@ -31,7 +31,7 @@ class JWTHandler:
  
 		if isinstance(sub_tmp, UUID):
 			sub_tmp = str(sub_tmp)
-     
+	 
 		auto_payload = {
 			"sub": sub_tmp,
 			"token_type": token_type,

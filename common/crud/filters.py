@@ -17,9 +17,9 @@ def build_filter_dependency(model, filters: dict[str, list[Lookup]], param_overr
 	Build a FastAPI dependency from model + filters dict.
 
 	Supports relationship traversal via '__':
-	    filters={"facility__uuid": [Lookup.exact]}
-	    → query param ?facilityUuid=<UUID>
-	    → clause: Model.facility.has(Facility.uuid == val)
+		filters={"facility__uuid": [Lookup.exact]}
+		→ query param ?facilityUuid=<UUID>
+		→ clause: Model.facility.has(Facility.uuid == val)
 
 	param_overrides: optional mapping field_name → query param name (e.g. camelCase).
 	"""

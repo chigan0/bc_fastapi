@@ -7,12 +7,12 @@ from .base import get_logger_registry
 class LoggerManager():
 	_global_listener: Optional[QueueListener] = None
 	_initialized: bool = False 
-    
+	
 	@classmethod
 	def init_all(cls, maxsize: int = 1_500_000):
 		if cls._initialized:
 			return
-     
+	 
 		global_queue = Queue(maxsize=maxsize)
 		global_queue_handler = QueueHandler(global_queue) 
 
