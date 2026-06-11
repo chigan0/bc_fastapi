@@ -1,34 +1,68 @@
 _DEFAULT_GROUP = "__default__"
 
 
+class PermDef:
+	"""Permission definition — не str, но сравнивается со строками."""
+
+	__slots__ = ("code", "label", "plural")
+
+	def __init__(self, code: str, label: str | None = None, plural: str | None = None):
+		self.code   = code
+		self.label  = label
+		self.plural = plural
+
+	def __str__(self) -> str:
+		return self.code
+
+	def __repr__(self) -> str:
+		return f"PermDef({self.code!r})"
+
+	def __eq__(self, other: object) -> bool:
+		if isinstance(other, PermDef):
+			return self.code == other.code
+		if isinstance(other, str):
+			return self.code == other
+		return NotImplemented
+
+	def __hash__(self) -> int:
+		return hash(self.code)
+
+
 class PermissionRegistry:
 	"""Глобальный реестр всех permissions из всех модулей."""
-	_permissions: dict[str, set[str]] = {}
+	_permissions: dict[str, set[PermDef]] = {}
+	_index: dict[str, PermDef] = {}
 
 	@classmethod
-	def get_all(cls) -> list[str]:
-		result: set[str] = set()
-		for perms in cls._permissions.values():
-			result |= perms
-		return list(result)
+	def get_all(cls) -> list[PermDef]:
+		return list(cls._index.values())
 
 	@classmethod
-	def get_group(cls, group: str) -> list[str]:
+	def get_group(cls, group: str) -> list[PermDef]:
 		return list(cls._permissions.get(group, set()))
 
 	@classmethod
-	def register(cls, permission: str, group: str = _DEFAULT_GROUP) -> None:
+	def get(cls, permission: str) -> "PermDef | None":
+		return cls._index.get(permission)
+
+	@classmethod
+	def register(cls, permission: PermDef, group: str = _DEFAULT_GROUP) -> None:
 		cls._permissions.setdefault(group, set()).add(permission)
+		cls._index[permission.code] = permission
 
 
 class _Auto:
 	"""Marker for auto-gen permission name."""
-	__slots__ = ()
+	__slots__ = ("label", "plural")
+
+	def __init__(self, label: str | None = None, plural: str | None = None):
+		self.label  = label
+		self.plural = plural
 
 
-def auto() -> str:
-	"""Marker: the values will be '{prefix}:{attr.lower()}'."""
-	return _Auto()  # type: ignore[return-value]
+def auto(label: str | None = None, plural: str | None = None) -> PermDef:
+	"""Marker: resolved to PermDef('{prefix}:{attr.lower()}') with optional metadata."""
+	return _Auto(label=label, plural=plural)  # type: ignore[return-value]
 
 
 class ModulePermissions:
@@ -37,11 +71,11 @@ class ModulePermissions:
 	Пример::
 
 		class TicketPerms(ModulePermissions, prefix="tickets", group="tickets"):
-			CREATE = auto()      # -> "tickets:create"
-			READ = auto()        # -> "tickets:read"
-			SPECIAL = "custom"   # -> "custom"
+			CREATE = auto()      # -> PermDef(code="tickets:create")
+			READ = auto()        # -> PermDef(code="tickets:read")
+			SPECIAL = "custom"   # -> PermDef(code="custom")
 
-		PermissionRegistry.get_group("tickets")  # ["tickets:create", "tickets:read", "custom"]
+		PermissionRegistry.get_group("tickets")  # [PermDef(...), ...]
 		PermissionRegistry.get_all()             # все права всех групп
 	"""
 
@@ -58,8 +92,14 @@ class ModulePermissions:
 						f"{cls.__name__}: auto() requires 'prefix' — "
 						f"use class {cls.__name__}(ModulePermissions, prefix=\"...\")"
 					)
-				value = f"{prefix}:{key.lower()}"
+				value = PermDef(f"{prefix}:{key.lower()}", label=value.label, plural=value.plural)
 				setattr(cls, key, value)
-
-			if isinstance(value, str):
 				PermissionRegistry.register(value, group=group)
+
+			elif isinstance(value, PermDef):
+				PermissionRegistry.register(value, group=group)
+
+			elif isinstance(value, str):
+				perm = PermDef(value)
+				setattr(cls, key, perm)
+				PermissionRegistry.register(perm, group=group)
