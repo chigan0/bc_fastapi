@@ -20,7 +20,7 @@ class CodeRegistry:
 		return f"{self._prefix}:{code}"
 
 	def _redis(self):
-		return _redis_module._redis
+		return _redis_module._default._redis
 
 	def _require_redis(self, redis: Any) -> Any:
 		if redis is None:
