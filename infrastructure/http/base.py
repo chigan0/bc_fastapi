@@ -15,12 +15,14 @@ class HttpClient:
 		*,
 		timeout: float | int = 10.0,
 		max_concurrency: int = 5,
+		headers: Optional[dict] = None,
 	):
 		self.base_url = base_url
 		self._semaphore = asyncio.Semaphore(max_concurrency)
 		self._client = httpx.AsyncClient(
 			base_url=base_url,
 			timeout=httpx.Timeout(timeout=timeout),
+			headers=headers or {},
 		)
 
 	async def close(self) -> None:

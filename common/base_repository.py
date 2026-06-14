@@ -1,5 +1,6 @@
 from math import ceil
 from typing import Type, TypeVar, Generic, List, Any, Optional, Dict
+from sqlalchemy.orm.attributes import InstrumentedAttribute
 
 from pydantic import BaseModel
 from sqlalchemy import select, exists, asc, func
@@ -184,6 +185,41 @@ class BaseRepository(Generic[ModelType]):
 			result = await self.session.execute(stmt)
 			instance = result.scalar_one()
 			return instance, False
+
+	async def _fetch_rows(
+		self,
+		by: Dict[InstrumentedAttribute, Any],
+		fields: List[InstrumentedAttribute],
+	) -> List[Any]:
+		filters = [
+			col.in_(val) if isinstance(val, (list, tuple)) else col == val
+			for col, val in by.items()
+		]
+		return await self.find_all(*filters, select_fields=fields)
+
+	async def fetch(
+		self,
+		by: Dict[InstrumentedAttribute, Any],
+		fields: List[InstrumentedAttribute],
+	) -> List[Any]:
+		return await self._fetch_rows(by, fields)
+
+	async def fetch_map(
+		self,
+		by: Dict[InstrumentedAttribute, Any],
+		key: InstrumentedAttribute,
+		fields: List[InstrumentedAttribute],
+		schema: Type[BaseModel] | None = None,
+	) -> Dict[Any, Any]:
+		all_fields = [key] + [f for f in fields if f is not key]
+		rows = await self._fetch_rows(by, all_fields)
+		key_name = key.key
+		result = {}
+		for row in rows:
+			k = getattr(row, key_name)
+			data = {f.key: getattr(row, f.key) for f in fields}
+			result[k] = schema(**{key_name: k, **data}) if schema else data
+		return result
 
 	async def update(self, db_instance: Base, update_data: dict) -> bool:
 		is_dirty = False

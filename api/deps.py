@@ -15,7 +15,7 @@ class BcPermRem:
 
 	Example::
 
-		BcPermRem(CounterpartiesPerms.REVIEW_SECURITY, role=ReviewRole.SECURITY)
+		BcPermRem(CorePerms.REVIEW_SECURITY, role=ReviewRole.SECURITY)
 		# if matched: user["meta"]["role"] == ReviewRole.SECURITY
 	"""
 	def __init__(self, permission: str, **meta):
@@ -65,9 +65,9 @@ class RequireAnyPermission:
 	Example::
 
 		user: AccessTokenPayload = Depends(RequireAnyPermission(
-			BcPermRem(CounterpartiesPerms.REVIEW_SECURITY, role=ReviewRole.SECURITY),
-			BcPermRem(CounterpartiesPerms.REVIEW_ACCOUNTING, role=ReviewRole.ACCOUNTING),
-			BcPermRem(CounterpartiesPerms.REVIEW_LEGAL, role=ReviewRole.LEGAL),
+			BcPermRem(CorePerms.REVIEW_SECURITY, role=ReviewRole.SECURITY),
+			BcPermRem(CorePerms.REVIEW_ACCOUNTING, role=ReviewRole.ACCOUNTING),
+			BcPermRem(CorePerms.REVIEW_LEGAL, role=ReviewRole.LEGAL),
 		))
 		# user["meta"]["role"] — роль того кто проголосовал
 	"""
@@ -95,9 +95,9 @@ class RequireExactOnePermission:
 	Example::
 
 		user: AccessTokenPayload = Depends(RequireExactOnePermission(
-			BcPermRem(CounterpartiesPerms.REVIEW_SECURITY, role=ReviewRole.SECURITY),
-			BcPermRem(CounterpartiesPerms.REVIEW_ACCOUNTING, role=ReviewRole.ACCOUNTING),
-			BcPermRem(CounterpartiesPerms.REVIEW_LEGAL, role=ReviewRole.LEGAL),
+			BcPermRem(CorePerms.REVIEW_SECURITY, role=ReviewRole.SECURITY),
+			BcPermRem(CorePerms.REVIEW_ACCOUNTING, role=ReviewRole.ACCOUNTING),
+			BcPermRem(CorePerms.REVIEW_LEGAL, role=ReviewRole.LEGAL),
 		))
 		# user["meta"]["role"] — единственная роль ревьюера
 	"""
@@ -134,9 +134,9 @@ class EnrichPermission:
 	Example::
 
 		user: AccessTokenPayload = Depends(EnrichPermission(
-			BcPermRem(CounterpartiesPerms.REVIEW_SECURITY, role=ReviewRole.SECURITY),
-			BcPermRem(CounterpartiesPerms.REVIEW_ACCOUNTING, role=ReviewRole.ACCOUNTING),
-			BcPermRem(CounterpartiesPerms.REVIEW_LEGAL, role=ReviewRole.LEGAL),
+			BcPermRem(CorePerms.REVIEW_SECURITY, role=ReviewRole.SECURITY),
+			BcPermRem(CorePerms.REVIEW_ACCOUNTING, role=ReviewRole.ACCOUNTING),
+			BcPermRem(CorePerms.REVIEW_LEGAL, role=ReviewRole.LEGAL),
 		))
 		# reviewer:     user["meta"]["role"] is set  → show all requests
 		# regular user: user["meta"] is absent        → show own requests only

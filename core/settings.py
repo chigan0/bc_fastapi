@@ -2,6 +2,7 @@ from pathlib import Path
 from datetime import timedelta
 from functools import lru_cache
 from typing import Optional, Callable
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -85,6 +86,7 @@ class CoreSettings(BaseSettings):
 	bc_version: str = _LIB_VERSION
 	version: str = "0.0.1"
 	debug: bool = True
+	timezone: ZoneInfo = ZoneInfo("Asia/Almaty")
 
 	# Host settings
 	port: int = 8066

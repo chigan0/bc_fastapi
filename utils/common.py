@@ -1,7 +1,10 @@
 import inspect
 import json
+import posixpath
+from enum import Enum
+from urllib.parse import urljoin
 from datetime import datetime, UTC
-from typing import Optional, Callable, Any
+from typing import Optional, Callable, Any, overload
 from zoneinfo import ZoneInfo
 
 import aiofiles
@@ -92,3 +95,17 @@ def add_sender_prefix(message: str, sender: str):
 
 	debug_print(f"{date_str} {week_day}", label="sender_prefix")
 	return f"[{date_str}, {week_day}] {sender}: " + message
+
+
+@overload
+def build_url(base: str, *parts: str) -> str: ...
+@overload
+def build_url(base: str, *parts: Enum) -> str: ...
+
+def build_url(base: str, *parts: str | Enum) -> str:
+	if isinstance(parts[0], Enum):
+		path = posixpath.join(*[p.value for p in parts])  # type: ignore[union-attr]
+	else:
+		path = posixpath.join(*parts)  # type: ignore[arg-type]
+	return urljoin(base, path)
+
