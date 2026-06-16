@@ -1,7 +1,60 @@
-from fastapi import Depends, HTTPException, status
+import contextlib
+import inspect
+from typing import Any, Callable
+
+from fastapi import Depends, HTTPException, Request, status
+from fastapi.dependencies.utils import get_dependant, solve_dependencies
+from fastapi.params import Depends as DependsModel
 
 from bc_fastapi.api.di import auth_manager
 from bc_fastapi.common.security.dto import AccessTokenPayload
+
+
+def _unwrap_dep(dep: Any) -> Callable:
+    if isinstance(dep, DependsModel):
+        return dep.dependency
+    return dep
+
+
+def dep_or(*deps: Any) -> Callable:
+    """Try each dep in order; return first success, re-raise last exception if all fail.
+
+    Uses FastAPI's own DI to resolve sub-dependencies for each candidate.
+    Accepts callables or Depends(...) objects.
+
+    Example::
+
+        auth = Depends(dep_or(
+            Depends(auth_manager.require_access_token),
+            m2m_scope(),
+        ))
+    """
+    callables = [_unwrap_dep(d) for d in deps]
+
+    async def _dep(request: Request) -> Any:
+        last_exc: Exception | None = None
+        for fn in callables:
+            try:
+                async with contextlib.AsyncExitStack() as stack:
+                    dependant = get_dependant(path=request.scope.get("path", ""), call=fn)
+                    solved = await solve_dependencies(
+                        request=request,
+                        dependant=dependant,
+                        async_exit_stack=stack,
+                        embed_body_fields=False,
+                    )
+                    if solved.errors:
+                        last_exc = HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(solved.errors))
+                        continue
+                    result = fn(**solved.values)
+                    if inspect.isawaitable(result):
+                        result = await result
+                    return result
+            except Exception as exc:
+                last_exc = exc
+        raise last_exc  # type: ignore[misc]
+
+    return _dep
 
 
 current_user: AccessTokenPayload = Depends(auth_manager.require_access_token)
