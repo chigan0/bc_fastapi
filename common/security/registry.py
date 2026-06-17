@@ -34,8 +34,11 @@ class PermissionRegistry:
 	_index: dict[str, PermDef] = {}
 
 	@classmethod
-	def get_all(cls) -> list[PermDef]:
-		return list(cls._index.values())
+	def get_all(cls, exclude_groups: list[str] | None = None) -> list[PermDef]:
+		if not exclude_groups:
+			return list(cls._index.values())
+		excluded = {p for g in exclude_groups for p in cls._permissions.get(g, set())}
+		return [p for p in cls._index.values() if p not in excluded]
 
 	@classmethod
 	def get_group(cls, group: str) -> list[PermDef]:
