@@ -142,6 +142,19 @@ class EntraIDClient(HttpClient):
 			headers={"Authorization": f"Bearer {token}"},
 		)
 
+	async def get_user_photo_by_id(self, user_id: str) -> tuple[bytes, str] | None:
+		try:
+			token = await self.get_access_token()
+			r = await self.request(
+				"GET",
+				f"{GRAPH_API_URL}/users/{user_id}/photo/$value",
+				headers={"Authorization": f"Bearer {token}"},
+				raw=True,
+			)
+			return r.content, r.headers.get("content-type", "image/jpeg")
+		except RuntimeError:
+			return None
+
 	async def get_photo(self, access_token: str) -> tuple[bytes, str] | None:
 		try:
 			r = await self.request(
