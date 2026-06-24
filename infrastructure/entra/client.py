@@ -135,6 +135,13 @@ class EntraIDClient(HttpClient):
 			headers={"Authorization": f"Bearer {access_token}"},
 		)
 
+	async def get_user_by_id(self, user_id: str) -> dict:
+		token = await self.get_access_token()
+		return await self.get(
+			f"{GRAPH_API_URL}/users/{user_id}",
+			headers={"Authorization": f"Bearer {token}"},
+		)
+
 	async def get_photo(self, access_token: str) -> tuple[bytes, str] | None:
 		try:
 			r = await self.request(

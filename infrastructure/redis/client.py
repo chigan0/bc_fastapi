@@ -13,7 +13,13 @@ class RedisClient:
 		self._redis: Redis | None = None
 
 	async def init(self, url: str, blocking: bool = True, **kwargs) -> None:
-		pool_cls = BlockingConnectionPool if blocking else ConnectionPool
+		if blocking:
+			# BlockingConnectionPool не совместим с health_check_interval —
+			# периодический пинг падает с AttributeError если transport уже закрыт
+			kwargs.pop("health_check_interval", None)
+			pool_cls = BlockingConnectionPool
+		else:
+			pool_cls = ConnectionPool
 		pool = pool_cls.from_url(url, decode_responses=False, **kwargs)
 		self._redis = Redis(connection_pool=pool)
 		debug_print(label=f"REDIS - {url} status: {await self._redis.ping()}")
