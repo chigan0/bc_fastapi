@@ -5,8 +5,16 @@ from typing import Optional, List, Type, Callable
 from logging.handlers import QueueHandler
 
 from bc_fastapi.core.settings import get_settings
+from bc_fastapi.core.client_ip import get_client_ip
 from .context import SessionFilter
 from .common import build_logger
+
+
+def _safe_get_ip() -> str:
+	try:
+		return get_client_ip().resolved
+	except Exception:
+		return "unknown"
 
 _LOGGER_REGISTRY: List[Type["BaseLogger"]] = []
 
@@ -103,6 +111,7 @@ class BaseLogger:
 		log_kwargs: bool,
 		hidden_params: list[str]
 	):
+		ip = _safe_get_ip()
 		args_part = f" args={args}" if log_args else ""
 		kwargs_part = ""
 
@@ -110,7 +119,7 @@ class BaseLogger:
 			masked = cls._mask_kwargs(kwargs, hidden_params)
 			kwargs_part = f" kwargs={masked}"
 
-		cls.log.info(f"[TRACE:{trace_name}] ▶ START{args_part}{kwargs_part}")
+		cls.log.info(f"[TRACE:{trace_name}] ▶ START ip={ip}{args_part}{kwargs_part}")
 
 	@classmethod
 	def _log_end(

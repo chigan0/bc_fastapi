@@ -38,5 +38,15 @@ def set_client_ip(request: Request) -> Token:
 	return _client_ip_ctx.set(extract_client_ip(request))
 
 
+def set_peer_ip(peer: str) -> Token:
+	try:
+		# "ipv4:1.2.3.4:5678" → "1.2.3.4" | "ipv6:[::1]:5678" → "[::1]"
+		_, rest = peer.split(":", 1)
+		ip = rest.rsplit(":", 1)[0]
+	except Exception:
+		ip = peer
+	return _client_ip_ctx.set(ClientIP(direct=ip))
+
+
 def get_client_ip() -> ClientIP:
 	return _client_ip_ctx.get()

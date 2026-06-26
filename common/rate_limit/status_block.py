@@ -1,10 +1,12 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Optional, Type
 
 from fastapi import Request, HTTPException
 from fastapi.responses import Response
 from fastapi.routing import APIRoute
 from redis.asyncio import Redis
 
+from bc_fastapi.common.logger import BaseLogger
 from bc_fastapi.infrastructure.redis import get_redis
 from .base import _get_ip, sliding_window
 
@@ -21,6 +23,12 @@ async def _record_hit(redis: Redis, ip: str, path: str, status: int, configs: li
 					block_key = f"rl:sb_block:{cfg.status}:{ip}:{path}"
 					await redis.set(block_key, 1, ex=cfg.block_seconds)
 
+					if cfg.logger:
+						cfg.logger.log.warning(
+							f"[StatusBlock] BLOCKED ip={ip} path={path} "
+							f"status={status} after={cfg.times} attempts block={cfg.block_seconds}s"
+						)
+
 			except Exception:
 				pass  # fail open
 
@@ -30,6 +38,7 @@ class StatusBlockConfig:
 	status: int
 	times: int
 	block_seconds: int
+	logger: Optional[Type[BaseLogger]] = field(default=None, compare=False)
 
 
 class StatusBlockRoute(APIRoute):
@@ -49,11 +58,18 @@ class StatusBlockRoute(APIRoute):
 
 					if await redis.exists(block_key):
 						await redis.expire(block_key, cfg.block_seconds)
+
+						if cfg.logger:
+							cfg.logger.log.warning(
+								f"[StatusBlock] REJECTED ip={ip} path={request.url.path} "
+								f"status={cfg.status} block={cfg.block_seconds}s"
+							)
+
 						raise HTTPException(
-							status_code=403, 
+							status_code=403,
 							detail=f"Access temporarily restricted, try again later (seconds {cfg.block_seconds})"
 						)
-	
+
 			except HTTPException:
 				raise
 
