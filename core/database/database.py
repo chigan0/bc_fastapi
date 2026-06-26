@@ -56,7 +56,7 @@ def init_database() -> None:
 		pool_pre_ping=True,
 		pool_size=10,
 		max_overflow=5,
-		pool_recycle=3600,
+		pool_recycle=480,
 	)
 	async_session_factory._factory = async_sessionmaker(engine, expire_on_commit=False)
 
