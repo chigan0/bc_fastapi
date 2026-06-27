@@ -62,15 +62,17 @@ class SessionManager(Generic[T]):
 
 		live = await self._sync(key)
 
-		if len(live) >= self._limit:
-			oldest = live[0]
-			await redis.zrem(index_key, oldest)
-			await redis.delete(self._session_key(oldest))
-
 		now = int(datetime.now(tz=ZoneInfo("UTC")).timestamp())
 		data = data.model_copy(update={"created_at": now})
-		await redis.zadd(index_key, {data.session_id: now})
-		await redis.setex(self._session_key(data.session_id), ttl, data.model_dump_json())
+
+		async with redis.pipeline(transaction=False) as pipe:
+			if len(live) >= self._limit:
+				oldest = live[0]
+				pipe.zrem(index_key, oldest)
+				pipe.delete(self._session_key(oldest))
+			pipe.zadd(index_key, {data.session_id: now})
+			pipe.setex(self._session_key(data.session_id), ttl, data.model_dump_json())
+			await pipe.execute()
 
 	async def get(self, session_id: str) -> T | None:
 		redis = self._redis()
