@@ -148,6 +148,11 @@ class BaseChangeRequestMixin(UUIDMixin):
 		comment="Старое состояние сущности до изменения (null для CREATE)"
 	)
 	
+	justification: Mapped[str] = mapped_column(
+		String(1000),
+		comment="Обоснование создания/изменения заявки"
+	)
+
 	rejection_reason: Mapped[Optional[str]] = mapped_column(
 		String(500),
 		comment="Причина отказа (заполняется при статусе REJECTED)"
