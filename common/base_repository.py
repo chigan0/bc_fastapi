@@ -125,31 +125,46 @@ class BaseRepository(Generic[ModelType]):
 		options: Optional[List] = None,
 		order_by: str | List = "id",
 	) -> PaginatedResponse[ModelType]:
-		total_items = await self.count(*where_clauses)
+		offset = (max(1, page) - 1) * limit
+		count_col = func.count().over().label("_total_count")
 
-		if total_items == 0:
-			return PaginatedResponse(
-				total_items=0, current_page=page, total_pages=0, items=[]
+		if select_fields:
+			query = select(*select_fields, count_col)
+		else:
+			query = select(self.model, count_col)
+
+		if options:
+			query = query.options(*options)
+		if where_clauses:
+			query = query.where(*where_clauses)
+
+		if isinstance(order_by, list) and order_by:
+			query = query.order_by(*order_by)
+		else:
+			query = query.order_by(
+				asc(getattr(self.model, order_by if isinstance(order_by, str) else "id"))
 			)
 
+		result = await self.session.execute(query.offset(offset).limit(limit))
+		rows = result.unique().all()
+
+		if not rows:
+			if offset > 0:
+				# Page beyond last: return correct metadata via single count query
+				total_items = await self.count(*where_clauses)
+				total_pages = ceil(total_items / limit) if limit > 0 else 1
+				return PaginatedResponse(
+					total_items=total_items, current_page=page, total_pages=total_pages, items=[]
+				)
+			return PaginatedResponse(total_items=0, current_page=page, total_pages=0, items=[])
+
+		total_items = rows[0]._total_count
 		total_pages = ceil(total_items / limit) if limit > 0 else 1
 
-		if page > total_pages:
-			return PaginatedResponse(
-				total_items=total_items,
-				current_page=page,
-				total_pages=total_pages,
-				items=[],
-			)
-
-		items = await self.find_all(
-			*where_clauses,
-			select_fields=select_fields,
-			options=options,
-			limit=limit,
-			offset=(max(1, page) - 1) * limit,
-			order_by=order_by,
-		)
+		if select_fields:
+			items = [row[: len(select_fields)] for row in rows]
+		else:
+			items = [row[0] for row in rows]
 
 		return PaginatedResponse(
 			current_page=page,
