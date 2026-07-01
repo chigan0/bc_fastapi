@@ -1,3 +1,4 @@
+import re
 from datetime import date
 from typing import Annotated
 
@@ -60,6 +61,41 @@ class _LowerEmailMarker:
 
 
 LowerEmail = Annotated[str, _LowerEmailMarker]
+
+
+class _PhoneE164Marker:
+	_pattern = re.compile(r"^\+\d{7,15}$")
+	_error_msg = "Номер телефона должен быть в формате E.164: +<7–15 цифр> (например, +77001234567)"
+
+	@classmethod
+	def __get_pydantic_core_schema__(cls, source_type, handler: GetCoreSchemaHandler):
+		return core_schema.chain_schema([
+			core_schema.str_schema(),
+			core_schema.no_info_plain_validator_function(cls._validate),
+		])
+
+	@classmethod
+	def __get_pydantic_json_schema__(cls, _core_schema, handler):
+		return {"type": "string", "format": "phone", "pattern": cls._pattern.pattern, "example": "+77001234567"}
+
+	@classmethod
+	def _validate(cls, v: object) -> str:
+		if not isinstance(v, str) or not cls._pattern.fullmatch(v):
+			raise ValueError(cls._error_msg)
+		return v
+
+
+class _PhoneKZMarker(_PhoneE164Marker):
+	_pattern = re.compile(r"^\+7\d{10}$")
+	_error_msg = "Казахстанский номер должен быть в формате +7XXXXXXXXXX (12 символов)"
+
+	@classmethod
+	def __get_pydantic_json_schema__(cls, _core_schema, handler):
+		return {"type": "string", "format": "phone", "pattern": cls._pattern.pattern, "example": "+77001234567"}
+
+
+PhoneE164 = Annotated[str, _PhoneE164Marker]
+PhoneKZ = Annotated[str, _PhoneKZMarker]
 
 
 def _parse_date(v: object) -> date:
