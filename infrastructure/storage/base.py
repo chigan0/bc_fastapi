@@ -9,6 +9,7 @@ class UploadedFile:
 	storage_path: str    # "tickets/2026/03/uuid.pdf"  или S3 key
 	mime_type: str       # "application/pdf"
 	size_bytes: int
+	content_hash: str    # sha256 содержимого файла
 
 
 class FileStorage(ABC):

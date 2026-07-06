@@ -1,3 +1,4 @@
+import hashlib
 import uuid
 from pathlib import Path
 
@@ -33,6 +34,7 @@ class LocalStorage(FileStorage):
 			storage_path=relative_path.as_posix(),
 			mime_type=mime_type,
 			size_bytes=len(data),
+			content_hash=hashlib.blake2b(data).hexdigest(),
 		)
 
 	async def delete(self, storage_path: str) -> None:

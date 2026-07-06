@@ -23,3 +23,10 @@ class ReviewVote(LabeledEnum):
 class RegistryMode(Enum):
 	REDIS_REQUIRED = "redis_required"
 	FALLBACK = "fallback"
+
+
+class Currency(LabeledEnum):
+	KZT = "KZT", "Казахстанский тенге"
+	USD = "USD", "Доллар США"
+	EUR = "EUR", "Евро"
+	RUB = "RUB", "Российский рубль"
