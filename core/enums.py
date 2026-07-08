@@ -5,6 +5,7 @@ from ..common.enums import LabeledEnum
 class ChangeRequestType(LabeledEnum):
 	CREATE = "CREATE", "Создание"
 	UPDATE = "UPDATE", "Изменение"
+	PATCH  = "PATCH", "Частичное изменение"
 	DELETE = "DELETE", "Удаление (Мягкое)"
 
 
