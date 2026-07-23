@@ -2,6 +2,7 @@ from math import ceil
 from typing import Type, TypeVar, Generic, List, Any, Optional, Dict
 from sqlalchemy.orm.attributes import InstrumentedAttribute
 
+from fastapi import HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select, exists, asc, func
 from sqlalchemy.exc import IntegrityError
@@ -56,6 +57,20 @@ class BaseRepository(Generic[ModelType]):
 		result = await self.session.execute(stmt)
 
 		return result.unique().scalar_one_or_none()
+
+	async def get_or_404(
+		self,
+		*filters: BooleanClauseList,
+		options: Optional[List] = None,
+		detail: str = "Не найдено.",
+		**kwargs: Any,
+	) -> ModelType:
+		instance = await self.get_by(*filters, options=options, **kwargs)
+
+		if not instance:
+			raise HTTPException(status_code=404, detail=detail)
+
+		return instance
 
 	async def exists_by(self, *filters: BooleanClauseList, **kwargs: Any) -> bool:
 		kw_filters = [getattr(self.model, key) == value for key, value in kwargs.items()]
