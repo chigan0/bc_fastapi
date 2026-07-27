@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass
@@ -41,4 +42,25 @@ class FileStorage(ABC):
 	@abstractmethod
 	def public_url(self, storage_path: str) -> str:
 		"""Вернуть URL для скачивания (локально — /media/..., S3 — presigned URL)."""
+		...
+
+	@abstractmethod
+	def reserve_path(self, original_name: str, folder: str = "") -> Path:
+		"""
+		Зарезервировать реальный локальный путь для потоковой записи большого файла
+		САМИМ вызывающим кодом — мимо save(data: bytes), чтобы не собирать
+		весь файл в памяти процесса перед записью (актуально для генераторов
+		больших файлов, например склейки PDF). Гарантирует существование
+		родительской директории, но сам файл не создаёт и не трогает.
+		После записи — обязательно вызвать finalize().
+		"""
+		...
+
+	@abstractmethod
+	async def finalize(self, path: Path, original_name: str, mime_type: str) -> UploadedFile:
+		"""
+		Досчитать метаданные (hash/size) для файла, который вызывающий код уже
+		записал по пути из reserve_path(), потоково (без загрузки файла целиком
+		в память за раз), и вернуть UploadedFile — как после save().
+		"""
 		...

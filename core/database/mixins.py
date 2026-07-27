@@ -2,7 +2,7 @@ from uuid import UUID, uuid4
 from datetime import datetime
 from typing import Annotated, Optional, Any
 
-from sqlalchemy import DateTime, func, text, JSON, String, Boolean, UUID as SQLAlchemyUUID, Enum as SQLEnum
+from sqlalchemy import DateTime, func, text, JSON, String, Text, Integer, Boolean, UUID as SQLAlchemyUUID, Enum as SQLEnum
 from sqlalchemy.orm import Mapped, mapped_column, declared_attr
 from sqlalchemy.sql.sqltypes import TIMESTAMP
 from sqlalchemy.dialects.postgresql import JSONB
@@ -36,6 +36,33 @@ class UUIDMixin:
 		index=True,
 		default=uuid4,
 	)
+
+
+FileNameStr = Annotated[str, mapped_column(String(512))]
+FilePathStr = Annotated[str, mapped_column(Text)]
+FileSizeInt = Annotated[Optional[int], mapped_column(Integer, nullable=True)]
+ContentHashStr = Annotated[str, mapped_column(String(128))]
+
+
+class FileFieldsMixin:
+	"""
+	Метаданные одного файла: имя, путь в storage, размер, хэш содержимого.
+
+	Для модели "один файл = одна строка" (например ContractFileModel) —
+	наследуйся напрямую, получишь все 4 колонки с этими именами.
+
+	Для нескольких именованных слотов на одной модели (contract.scan_* /
+	contract.source_*) наследование не подходит — имена атрибутов совпадут.
+	В этом случае объявляй поля вручную с префиксом, но используй те же
+	алиасы (FileNameStr/FilePathStr/FileSizeInt/ContentHashStr), чтобы типы
+	и длины колонок не расходились между местами использования:
+
+		scan_file_name: Mapped[Optional[FileNameStr]] = mapped_column(nullable=True)
+	"""
+	file_name: Mapped[FileNameStr] = mapped_column()
+	file_path: Mapped[FilePathStr] = mapped_column()
+	file_size: Mapped[FileSizeInt] = mapped_column()
+	content_hash: Mapped[ContentHashStr] = mapped_column()
 
 
 class StatusMixin:

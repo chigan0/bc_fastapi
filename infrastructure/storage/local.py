@@ -52,3 +52,29 @@ class LocalStorage(FileStorage):
 	def public_url(self, storage_path: str) -> str:
 		base = get_settings().base_url
 		return f"{base}{self.base_url}/{storage_path}"
+
+	def reserve_path(self, original_name: str, folder: str = "") -> Path:
+		ext = Path(original_name).suffix.lower()
+		relative_path = Path(folder) / f"{uuid.uuid4().hex}{ext}"
+		abs_path = self.base_dir / relative_path
+
+		abs_path.parent.mkdir(parents=True, exist_ok=True)
+
+		return abs_path
+
+	async def finalize(self, path: Path, original_name: str, mime_type: str) -> UploadedFile:
+		hasher = hashlib.blake2b()
+		size = 0
+
+		async with aiofiles.open(path, "rb") as f:
+			while chunk := await f.read(1024 * 1024):
+				hasher.update(chunk)
+				size += len(chunk)
+
+		return UploadedFile(
+			original_name=original_name,
+			storage_path=path.relative_to(self.base_dir).as_posix(),
+			mime_type=mime_type,
+			size_bytes=size,
+			content_hash=hasher.hexdigest(),
+		)
