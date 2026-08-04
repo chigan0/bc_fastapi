@@ -7,6 +7,7 @@ from pydantic import BeforeValidator, GetCoreSchemaHandler
 from pydantic_core import core_schema
 
 from bc_fastapi.core.context import get_request_base_url
+from bc_fastapi.core.settings import get_settings
 
 
 class _MediaUrlMarker:
@@ -33,7 +34,18 @@ class _MediaUrlMarker:
 		if not value or value.startswith(("http://", "https://")):
 			return value
 		base = get_request_base_url()
-		return f"{base}{value}" if base else value
+
+		if not base:
+			return value
+
+		# value — путь относительно FileStorage.base_dir (например
+		# "contracts/uuid/scan/x.pdf"), сам по себе не резолвится в URL —
+		# StaticFiles смонтирован на settings.media_url (см. bc_fastapi/main.py),
+		# поэтому префикс и разделитель нужно добавлять явно, а не просто
+		# склеивать base+value (иначе получится "http://hostcontracts/..." —
+		# без /media и без "/").
+		media_url = get_settings().media_url.rstrip("/")
+		return f"{base}{media_url}/{value.lstrip('/')}"
 
 
 MediaUrl = Annotated[str | None, _MediaUrlMarker]
