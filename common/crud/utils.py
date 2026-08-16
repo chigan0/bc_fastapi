@@ -83,15 +83,17 @@ def resolve_filter_field(model, field_path: str):
 	py_type = python_type_from_column(target_model, final_field)
 
 	def clause_builder(val, lookup_op):
-		"""Build nested .has() chain for relationship traversal."""
+		"""Build nested .has()/.any() chain for relationship traversal."""
 		target_col = getattr(target_model, final_field)
 		clause = lookup_op(target_col, val)
 
-		# Walk backwards through the chain to build nested .has()
+		# Walk backwards through the chain, picking .any() for collection
+		# relationships (uselist=True) and .has() for scalar ones — each
+		# hop uses its own cardinality, independent of the others.
 		current = model
 		for part in parts[:-1]:
 			rel_attr = getattr(current, part)
-			clause = rel_attr.has(clause)
+			clause = rel_attr.any(clause) if rel_attr.property.uselist else rel_attr.has(clause)
 			current = rel_attr.property.mapper.class_
 
 		return clause

@@ -187,7 +187,7 @@ class FilterSet:
 			if k not in cls._or_group_fields
 		}
 		param_overrides = {
-			(v.field or k): cls._param_name(v.field or k)
+			(v.field or k): cls._param_name(k)
 			for k, v in cls.fields().items()
 		}
 		base_dep = build_filter_dependency(model, filters_dict, param_overrides)

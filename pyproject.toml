@@ -1,3 +1,8 @@
+[tool.pytest.ini_options]
+markers = [
+	"stress: high-load/timing tests, slower than the regular suite",
+]
+
 [tool.ruff]
 indent-width = 4
 
