@@ -31,13 +31,13 @@ class InitProjectCommand(BaseCommand):
 		print("  Please enter y or n.")
 		return False, None
 
-	async def run_command(self):
-		project_name = input("Project name (e.g. OKS Pulse): ").strip()
+	async def run_command(self): 
+		project_name = input("Project name (e.g. BC Core): ").strip()
 		if not project_name:
 			print("Project name cannot be empty.")
 			return
 
-		project_slug = input("Project slug (e.g. oks-pulse): ").strip().lower()
+		project_slug = input("Project slug (e.g. bc-core): ").strip().lower()
 		if not project_slug:
 			project_slug = project_name.lower().replace(" ", "-")
 

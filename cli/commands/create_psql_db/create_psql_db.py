@@ -49,7 +49,7 @@ class CreatePsqlDbCommand(BaseCommand):
 
 		product = _read_env_value(env_file, "PRODUCT")
 		if not product:
-			product = input("  Project slug (e.g. oks-gate): ").strip()
+			product = input("  Project slug (e.g. bc-core): ").strip()
 			if not product:
 				print("  Project slug cannot be empty.")
 				return

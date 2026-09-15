@@ -42,8 +42,8 @@ def generate_key(
 	"""
 	Generate a structured key with chunked body.
 
-	>>> generate_key("BC-OKS-CLIENT", chunks=4, chunk_length=4)
-	'BC-OKS-CLIENT-YXLY-2KJB-IA2E-X9UA'
+	>>> generate_key("BC-CLIENT", chunks=4, chunk_length=4)
+	'BC-CLIENT-YXLY-2KJB-IA2E-X9UA'
 	>>> generate_key("APP", chunks=3, chunk_length=6, chunk_sep=".")
 	'APP-A3BF82.KQ9XLY.2KJBIA'
 	"""
