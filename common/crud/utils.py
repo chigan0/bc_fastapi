@@ -1,5 +1,7 @@
 from sqlalchemy.orm import RelationshipProperty
 
+from bc_fastapi.common.security.permissions import permission_matches, granted_permissions
+
 
 def validate_model_fields(model, field_names, context: str = "Config") -> None:
 	"""
@@ -102,8 +104,6 @@ def resolve_filter_field(model, field_path: str):
 
 
 def has_scope_permission(token: dict, scope_permission: str) -> bool:
-	"""Check if token holder has the scope permission or is superuser."""
-	return (
-		token.get("is_superuser") is True
-		or scope_permission in token.get("permissions", [])
-	)
+	"""Check if token holder has the scope permission (or its wildcard) or is superuser."""
+	user_perms, wildcard_enabled = granted_permissions(token)
+	return token.get("is_superuser") is True or permission_matches(scope_permission, user_perms, wildcard_enabled)

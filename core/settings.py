@@ -1,3 +1,4 @@
+import warnings
 from pathlib import Path
 from datetime import timedelta
 from functools import lru_cache
@@ -40,6 +41,13 @@ class OAuthConfig(BaseModel):
 		if not self.public_key and not self.jwks_url:
 			raise ValueError("Either OAUTH__PUBLIC_KEY or OAUTH__JWKS_URL must be set")
 		return self
+
+
+class PermissionsConfig(BaseModel):
+	# Проекту-потребителю нужно явно включить wildcard ("module:*" матчит любой
+	# "module:action") — по умолчанию выключено, т.к. bc_fastapi используют и
+	# другие проекты, для которых это может быть нежелательным поведением.
+	wildcard_enabled: bool = False
 
 
 class CookieConfig(BaseModel):
@@ -88,11 +96,6 @@ class CoreSettings(BaseSettings):
 	debug: bool = True
 	timezone: ZoneInfo = ZoneInfo("Asia/Almaty")
 
-	# Host settings
-	port: int = 8066
-	host: str = "127.0.0.1"
-	timeout_keep_alive: int = 60
-
 	# Пути — проект может переопределить через наследование
 	base_url: str
 	app_dir: Path = BASE_DIR / "app"
@@ -107,6 +110,7 @@ class CoreSettings(BaseSettings):
 	cookie: CookieConfig = CookieConfig()
 	cors: CORSConfig = CORSConfig()
 	bc_redis: Optional[RedisConfig] = None
+	permissions: PermissionsConfig = PermissionsConfig()
 
 	model_config = SettingsConfigDict(
 		env_file=".env",
@@ -139,7 +143,12 @@ def init_settings(factory: callable):
 
 @lru_cache
 def get_settings() -> CoreSettings:
-	if _settings_factory is not None:
-		return _settings_factory()
-	
-	return CoreSettings()
+	if _settings_factory is None:
+		warnings.warn(
+			"Settings factory is not initialized! Call `init_settings(...)` at the application startup.",
+			category=RuntimeWarning,
+			stacklevel=2
+		)
+		return CoreSettings()
+
+	return _settings_factory()

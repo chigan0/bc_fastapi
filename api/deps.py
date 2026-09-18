@@ -8,6 +8,7 @@ from fastapi.params import Depends as DependsModel
 
 from bc_fastapi.api.di import auth_manager
 from bc_fastapi.common.security.dto import AccessTokenPayload
+from bc_fastapi.common.security.permissions import permission_matches, granted_permissions
 
 
 def _unwrap_dep(dep: Any) -> Callable:
@@ -98,8 +99,8 @@ class RequirePermission:
 		self,
 		token_payload: AccessTokenPayload = Depends(auth_manager.require_access_token),
 	) -> AccessTokenPayload:
-		user_perms = set(token_payload["permissions"])
-		missing = [r for r in self.required if r.permission not in user_perms]
+		user_perms, wildcard_enabled = granted_permissions(token_payload)
+		missing = [r for r in self.required if not permission_matches(r.permission, user_perms, wildcard_enabled)]
 
 		if missing:
 			raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
@@ -131,10 +132,10 @@ class RequireAnyPermission:
 		self,
 		token_payload: AccessTokenPayload = Depends(auth_manager.require_access_token),
 	) -> AccessTokenPayload:
-		user_perms = set(token_payload["permissions"])
+		user_perms, wildcard_enabled = granted_permissions(token_payload)
 
 		for ref in self.required:
-			if ref.permission in user_perms:
+			if permission_matches(ref.permission, user_perms, wildcard_enabled):
 				return {**token_payload, "meta": ref.meta} if ref.meta else token_payload
 
 		raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
@@ -161,8 +162,8 @@ class RequireExactOnePermission:
 		self,
 		token_payload: AccessTokenPayload = Depends(auth_manager.require_access_token),
 	) -> AccessTokenPayload:
-		user_perms = set(token_payload["permissions"])
-		matched = [ref for ref in self.required if ref.permission in user_perms]
+		user_perms, wildcard_enabled = granted_permissions(token_payload)
+		matched = [ref for ref in self.required if permission_matches(ref.permission, user_perms, wildcard_enabled)]
 
 		if not matched:
 			raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
@@ -201,10 +202,10 @@ class EnrichPermission:
 		self,
 		token_payload: AccessTokenPayload = Depends(auth_manager.require_access_token),
 	) -> AccessTokenPayload:
-		user_perms = set(token_payload["permissions"])
+		user_perms, wildcard_enabled = granted_permissions(token_payload)
 
 		for ref in self.required:
-			if ref.permission in user_perms:
+			if permission_matches(ref.permission, user_perms, wildcard_enabled):
 				return {**token_payload, "meta": ref.meta} if ref.meta else token_payload
 
 		return token_payload

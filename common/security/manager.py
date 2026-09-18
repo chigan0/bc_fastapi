@@ -15,8 +15,12 @@ from .dto import TokenSource, TokenType
 PayloadModel = TypeVar("PayloadModel")
 PayloadLoader = Callable[[dict], PayloadModel | None]
 
+# Совпадают с дефолтами OAuthConfig (bc_fastapi/core/settings.py) — держим согласованными.
+_DEFAULT_ACCESS_EXPIRE = timedelta(minutes=15)
+_DEFAULT_REFRESH_EXPIRE = timedelta(days=7)
 
-class JWTValidator(Generic[PayloadModel]):
+
+class JWTValidator(Generic[PayloadModel]): 
 	def __init__(
 		self,
 		manager: "AuthManager[PayloadModel]",
@@ -103,8 +107,8 @@ class AuthManager(Generic[PayloadModel]):
 
 		self.jwt_handler = JWTHandler(public_key=public_key, private_key=private_key)
 		self._payload_loader = payload_loader or self._payload_loader
-		self._access_token_expire = access_token_expire
-		self._refresh_token_expire = refresh_token_expire
+		self._access_token_expire = access_token_expire if access_token_expire is not None else _DEFAULT_ACCESS_EXPIRE
+		self._refresh_token_expire = refresh_token_expire if refresh_token_expire is not None else _DEFAULT_REFRESH_EXPIRE
 		self.is_initialized = True
 
 		return self
@@ -123,8 +127,8 @@ class AuthManager(Generic[PayloadModel]):
 
 		self.jwt_handler = JWTHandler(public_key=public_key)
 		self._payload_loader = payload_loader or self._payload_loader
-		self._access_token_expire = access_token_expire
-		self._refresh_token_expire = refresh_token_expire
+		self._access_token_expire = access_token_expire if access_token_expire is not None else _DEFAULT_ACCESS_EXPIRE
+		self._refresh_token_expire = refresh_token_expire if refresh_token_expire is not None else _DEFAULT_REFRESH_EXPIRE
 		self._jwks_url = jwks_url
 		self._last_jwks_fetch = datetime.now(timezone.utc)
 		self.is_initialized = True

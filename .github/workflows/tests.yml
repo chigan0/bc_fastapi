@@ -1,0 +1,30 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      # bc_fastapi/api/di.py читает settings при импорте — вне misha-id (без .env)
+      # единственное обязательное поле CoreSettings это base_url.
+      BASE_URL: http://localhost:8000
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r req.txt
+
+      - name: Run tests
+        run: pytest tests/ --cov=api --cov=common/security --cov-branch --cov-report=term-missing

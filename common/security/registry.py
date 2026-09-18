@@ -1,31 +1,25 @@
 _DEFAULT_GROUP = "__default__"
 
 
-class PermDef:
-	"""Permission definition — не str, но сравнивается со строками."""
+class PermDef(str):
+	"""Permission definition. Это настоящая str (наследуется от str) — сравнение, хэш,
+	.split(), membership в set[str], сериализация в Pydantic/JSON работают из коробки,
+	без обёрток и кастов. Поверх — label/plural для UI."""
 
-	__slots__ = ("code", "label", "plural")
+	__slots__ = ("label", "plural")
 
-	def __init__(self, code: str, label: str | None = None, plural: str | None = None):
-		self.code   = code
-		self.label  = label
+	def __new__(cls, code: str, label: str | None = None, plural: str | None = None):
+		self = str.__new__(cls, code)
+		self.label = label
 		self.plural = plural
+		return self
 
-	def __str__(self) -> str:
-		return self.code
+	@property
+	def code(self) -> str:
+		return str(self)
 
 	def __repr__(self) -> str:
-		return f"PermDef({self.code!r})"
-
-	def __eq__(self, other: object) -> bool:
-		if isinstance(other, PermDef):
-			return self.code == other.code
-		if isinstance(other, str):
-			return self.code == other
-		return NotImplemented
-
-	def __hash__(self) -> int:
-		return hash(self.code)
+		return f"PermDef({str.__repr__(self)})"
 
 
 class PermissionRegistry:
