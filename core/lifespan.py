@@ -33,7 +33,7 @@ async def lifespan(app: FastAPI):
 		if settings.oauth.jwks_url:
 			await manager.init_from_jwks(jwks_url=settings.oauth.jwks_url, **kwargs)
 		else:
-			manager.init_app(
+			manager.init_app( 
 				public_key=settings.oauth.public_key.get_secret_value(),
 				private_key=settings.oauth.private_key.get_secret_value() if settings.oauth.private_key else None,
 				**kwargs,

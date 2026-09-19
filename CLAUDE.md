@@ -9,8 +9,39 @@
 
 - **`core/database/mixins.py`** — `UUIDMixin` (uuid+index+unique), `SoftDeleteMixin`
   (is_deleted/deleted_at), `TimestampMixin` (created_at/updated_at),
-  `BaseChangeRequestMixin` / `BaseRequestReviewMixin` — база для Maker-Checker
-  системы заявок (см. ниже).
+  `SlugMixin` (slug+name — стабильный machine-readable идентификатор + отдельное
+  человеко-читаемое имя для UI, напр. Permission: `slug="tenant:create"`,
+  `name="Создать тенант"`), `DescriptionMixin` (опциональный `description`,
+  сознательно отдельно от `SlugMixin` — не всем сущностям с slug/name нужно
+  описание, и наоборот), `BaseChangeRequestMixin` / `BaseRequestReviewMixin` —
+  база для Maker-Checker системы заявок (см. ниже).
+- **`common/security/`** — JWT-аутентификация и права доступа:
+  - `manager.py` (`AuthManager`), `core.py` (`JWTHandler`) — выпуск/валидация
+    access и refresh токенов (ES256). `access_token_expire`/`refresh_token_expire`
+    имеют реальные дефолты (15 мин / 7 дней), не просто `Optional[...] = None`.
+  - `registry.py` (`PermissionRegistry`, `PermDef`, `ModulePermissions.auto()`) —
+    декларативный каталог прав. `PermDef` — **настоящий `str`-сабкласс** (не
+    обёртка только для сравнения): `.split()`, membership в `set[str]`,
+    сериализация в Pydantic/JSON работают из коробки. Модуль объявляет права
+    через `class XPerms(ModulePermissions, prefix="x"): CREATE = auto(label="...")`.
+  - `permissions.py` (`permission_matches`, `granted_permissions`,
+    `superuser_permissions`) — wildcard-матчинг (`module:*`), включается флагом
+    `PermissionsConfig.wildcard_enabled` (`PERMISSIONS__WILDCARD_ENABLED=true`).
+    Суперюзер не хранится как отдельная роль в БД — его права собираются
+    динамически при каждой выдаче токена через `superuser_permissions(all_slugs)`.
+  - `token_extractor.py`, `jwks.py` — извлечение токена из запроса, JWKS-клиент
+    для внешних издателей токенов (напр. MS SSO).
+  - `api/deps.py` — `RequirePermission`/`RequireAnyPermission`/
+    `RequireExactOnePermission`/`EnrichPermission`/`BcPermRem` — FastAPI-деп
+    для проверки прав на роуте, поддерживают wildcard через `permission_matches`.
+- **`tests/`** — pytest-suite самого фреймворка (`api/`, `common/security/`,
+  `common/rate_limit/`), 100% line+branch coverage на `api/` и большей части
+  `common/security/`. `asyncio_mode = auto`,
+  `asyncio_default_fixture_loop_scope = session` — обязательно при смешивании
+  async-фикстур с прямыми обращениями к БД/Redis. Тесты реальные (настоящие
+  EC-ключи, настоящие HTTP-запросы через `httpx.AsyncClient`+`ASGITransport`),
+  не поверхностные моки. CI — GitHub Actions (`.github/workflows/`), не
+  локальный git hook.
 - **`common/base_dto.py`** — `BaseDtoApi` (camelCase alias, `populate_by_name=True`)
   и `BaseDtoApiFOrm` — то же самое + `from_attributes=True`. Используй
   `BaseDtoApiFOrm` для всех *Public/*Detail DTO, читаемых из ORM-объектов.
@@ -94,3 +125,26 @@
   `request_type == UPDATE`, из-за которого параллельные PATCH-заявки не
   ловились вообще — если увидишь похожий фильтр по конкретному типу в такой
   проверке, это почти наверняка та же ошибка.
+- **Не заворачивай permission-строки в кастующие обёртки** (`str(x)` на входе
+  в сравнение и т.п.) — это костыль поверх симптома. Если что-то не матчится
+  как `str` (например, кастомный тип permission не работает с `.split()` или
+  membership в `set[str]`), делай его настоящим `str`-сабклассом (см. `PermDef`
+  в `registry.py`) — так это работает со всем стандартным `str`-API сразу,
+  без точечных касто́в по всему коду.
+- **`SlugMixin.slug` — `unique=True`, `NOT NULL`, без `server_default`.**
+  Добавление миксина к уже населённой таблице через `alembic upgrade` упадёт,
+  если в таблице есть строки — миграция сработает только на пустой таблице
+  (или с ручным backfill/`server_default` в самой миграции). Перед
+  `alembic upgrade head` после добавления `SlugMixin`/`DescriptionMixin`
+  проверь, пуста ли целевая таблица на всех окружениях, куда планируешь катить.
+- **`bc_fastapi/tests/` пишутся с `leeway=8`** при проверке подписи JWT в
+  тестах (`pyjwt.decode(..., leeway=8)`) — тот же дефолт, что у
+  `JWTHandler.decode()` в проде. `unix_time()` округляет `iat` через `round()`,
+  и без leeway декодирование сразу после выпуска токена может упасть с
+  `ImmatureSignatureError`. Не подбирай случайное число (`leeway=1` и т.п.) —
+  используй ровно прод-дефолт.
+- **Мокая `httpx.AsyncClient` в тестах** (например для JWKS-клиента) —
+  сохраняй оригинал (`_real = httpx.AsyncClient`) до `monkeypatch.setattr`,
+  иначе замена внутри себя же вызывает `httpx.AsyncClient(...)` и уходит в
+  `RecursionError`, потому что патчится сам разделяемый модуль `httpx`, а не
+  локальная ссылка.

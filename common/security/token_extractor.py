@@ -5,7 +5,10 @@ from fastapi import Request
 from .dto import TokenSource
 
 class TokenExtractor:
-	oauth2_scheme: Optional[OAuth2PasswordBearer] = OAuth2PasswordBearer(tokenUrl="api/v1/auth/login", auto_error=False)
+	oauth2_scheme: Optional[OAuth2PasswordBearer] = OAuth2PasswordBearer(
+		tokenUrl="api/v1/auth/login", 
+		auto_error=False
+	)
 	
 	def __init__(self, source: TokenSource, cookie_name: Optional[str] = None):
 		self.source = source

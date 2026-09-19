@@ -45,7 +45,7 @@ def dep_or(*deps: Any) -> Callable:
                         embed_body_fields=False,
                     )
                     if solved.errors:
-                        last_exc = HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(solved.errors))
+                        last_exc = HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(solved.errors))
                         continue
                     result = fn(**solved.values)
                     if inspect.isawaitable(result):

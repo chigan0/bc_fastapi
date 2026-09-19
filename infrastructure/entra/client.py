@@ -30,8 +30,8 @@ class EntraIDClient(HttpClient):
 		self._cache_key = f"{client_id}:{tenant_id}"
 		self._state_registry = state_registry
 		self._states: dict[str, float] = {}
-
-		super().__init__(f"https://login.microsoftonline.com/{self.tenant_id}/oauth2/v2.0")
+ 
+		super().__init__(f"https://login.microsoftonline.com/common/oauth2/v2.0")
 
 	# --- Token (Client Credentials) ---
 
@@ -74,6 +74,7 @@ class EntraIDClient(HttpClient):
 			"response_mode": "query",
 			"scope": "https://graph.microsoft.com/User.Read openid profile email offline_access",
 			"state": state,
+			"prompt": "select_account"
 		}
 
 		return f"{self.authorize_url}?{urllib.parse.urlencode(params)}"

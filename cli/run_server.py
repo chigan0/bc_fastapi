@@ -1,15 +1,20 @@
-import uvicorn
+import uvicorn, os
+from dotenv import load_dotenv
 
-from bc_fastapi.core.settings import get_settings
+load_dotenv()
 
+from bc_fastapi.core.settings import BASE_DIR
 
 def run_server(app_path: str = "app.main:app"):
-	settings = get_settings()
+	host = os.environ.get("HOST", "127.0.0.1")
+	port = int(os.environ.get("PORT", 8000))
+	debug = bool(os.environ.get("DEBUG", False))
 
-	uvicorn.run(
+	uvicorn.run( 
 		app_path,
-		host=settings.host,
-		port=settings.port,
-		reload=settings.debug,
-		timeout_keep_alive=settings.timeout_keep_alive,
+		app_dir=BASE_DIR,
+		host=host,
+		port=port,
+		env_file=".env",
+		reload=debug
 	)

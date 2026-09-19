@@ -4,7 +4,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Iterator
 
-from bc_fastapi.core.settings import get_settings
+from bc_fastapi.core.settings import get_settings, init_settings
 
 _extra_modules_paths: list[tuple[Path, str]] = []
 
@@ -16,6 +16,7 @@ def register_modules_path(path: Path, package_prefix: str) -> None:
 def iter_submodules(submodule: str) -> Iterator[ModuleType]:
 	settings = get_settings()
 	paths = [(settings.app_dir / "modules", "app.modules")] + _extra_modules_paths
+
 	for modules_path, package_prefix in paths:
 		if not modules_path.exists():
 			continue

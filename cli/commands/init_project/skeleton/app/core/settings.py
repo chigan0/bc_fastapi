@@ -16,7 +16,7 @@ class AppSettings(CoreSettings):
 
 
 def get_settings() -> AppSettings:
-	return _get_settings()  # type: ignore
+	return _get_settings()  # type: ignore 
 
 
 init_settings(AppSettings)
