@@ -49,7 +49,7 @@ class RedisClient:
 		value = await fetch()
 
 		if ttl is not None:
-			await redis.setex(key, ttl, value)  # type: ignore[arg-type]
+			await redis.set(key, value, ex=ttl)  # type: ignore[arg-type]
 		else:
 			await redis.set(key, value)  # type: ignore[arg-type]
 
