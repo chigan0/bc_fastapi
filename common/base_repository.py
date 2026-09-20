@@ -3,7 +3,7 @@ from typing import Type, TypeVar, Generic, List, Any, Optional, Dict
 from sqlalchemy.orm.attributes import InstrumentedAttribute
 
 from fastapi import HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select, exists, asc, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,8 +20,7 @@ class PaginatedResponse(BaseModel, Generic[ModelType]):
 	total_pages: int
 	items: List[ModelType]
 
-	class Config:
-		arbitrary_types_allowed = True
+	model_config = ConfigDict(arbitrary_types_allowed=True)		
 
 
 class BaseRepository(Generic[ModelType]):
