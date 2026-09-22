@@ -71,7 +71,7 @@ class SessionManager(Generic[T]):
 				pipe.zrem(index_key, oldest)
 				pipe.delete(self._session_key(oldest))
 			pipe.zadd(index_key, {data.session_id: now})
-			pipe.setex(self._session_key(data.session_id), ttl, data.model_dump_json())
+			pipe.set(self._session_key(data.session_id), data.model_dump_json(), ex=ttl)
 			await pipe.execute()
 
 	async def get(self, session_id: str) -> T | None:
