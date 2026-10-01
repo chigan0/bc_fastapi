@@ -15,10 +15,16 @@ from .conftest import generate_ec_keypair
 @pytest.fixture(autouse=True)
 def reset_auth_manager_singleton():
 	"""AuthManager — process-wide singleton (__new__ кэширует _instance), нужен
-	чистый экземпляр в каждом тесте, иначе состояние одного теста течёт в другой."""
+	чистый экземпляр в каждом тесте, иначе состояние одного теста течёт в другой.
+
+	После теста возвращаем ИСХОДНЫЙ экземпляр, а не None: в общем прогоне
+	(bc_fastapi/tests + тесты приложения) приложение уже держит свой
+	инициализированный синглтон, и обнулённый _instance подменял его
+	недоинициализированным — логин в e2e падал с AttributeError."""
+	original = AuthManager._instance
 	AuthManager._instance = None
 	yield
-	AuthManager._instance = None
+	AuthManager._instance = original
 
 
 def _make_request(cookies: dict[str, str] | None = None) -> Request:

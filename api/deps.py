@@ -84,20 +84,128 @@ def _resolve_perms(required: tuple) -> list[BcPermRem]:
 	return [r if isinstance(r, BcPermRem) else BcPermRem(r) for r in required]
 
 
+_NO_MATCH = object()
+
+
+class ClaimScope:
+	"""Ограничивает вызывающего значением claim из его токена.
+
+	bc_fastapi не знает, что это за claim (тенант, организация, ...) — только
+	достаёт его из токена и, если задан match, сверяет с ресурсом запроса.
+
+	- суперюзер (is_superuser=True) не ограничен: scope = None;
+	- не-суперюзер без claim в токене — 403;
+	- match — обычная FastAPI-зависимость приложения (может брать path/query/
+	  body-параметры, сессию БД и т.п.), возвращающая значение или коллекцию
+	  значений, которым должен принадлежать claim. Не принадлежит (или match
+	  вернул None) — not_found_status (404 по умолчанию: не подтверждаем, что
+	  чужой ресурс существует). Сравнение — по str(), UUID и строки равны.
+	  match для несуществующего ресурса должен вернуть None, а НЕ бросать
+	  404 сам: FastAPI вычисляет его раньше проверки прав, и свой 404 дал бы
+	  юзеру без права отличать "нет ресурса" (404) от "есть, но не твой" (403).
+
+	Результат кладётся в token["scope"].
+
+	Example::
+
+		# список — сервис сам фильтрует по token["scope"]
+		token = Depends(RequirePermission(UserPerms.VIEW_ALL, scope=ClaimScope("tenant_uuid")))
+
+		# конкретный ресурс — сверка ещё до входа в ручку
+		async def user_tenant_uuids(user_uuid: UUID, service = Depends(Service)) -> set[UUID]:
+			return await service.get_user_tenant_uuids(user_uuid)
+
+		token = Depends(RequirePermission(
+			UserPerms.UPDATE,
+			scope=ClaimScope("tenant_uuid", match=user_tenant_uuids),
+		))
+	"""
+	def __init__(
+		self,
+		claim: str,
+		*,
+		match: Callable | None = None,
+		not_found_status: int = status.HTTP_404_NOT_FOUND,
+	):
+		self.claim = claim
+		self.match = match
+		self.not_found_status = not_found_status
+
+	def resolve(self, token_payload: AccessTokenPayload, matched: Any = _NO_MATCH) -> str | None:
+		if token_payload.get("is_superuser") is True:
+			return None
+
+		value = token_payload.get(self.claim)
+		if value is None:
+			raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+
+		value = str(value)
+
+		if self.match is None:
+			return value
+
+		if matched is _NO_MATCH:
+			# match задан, но значение не пришло (вызов мимо DI FastAPI) —
+			# ошибка конфигурации; падаем, а не пропускаем без проверки.
+			raise RuntimeError(f"ClaimScope({self.claim!r}): match was not resolved")
+
+		if not self._belongs(value, matched):
+			detail = "Not found" if self.not_found_status == status.HTTP_404_NOT_FOUND else "Access denied"
+			raise HTTPException(status_code=self.not_found_status, detail=detail)
+
+		return value
+
+	@staticmethod
+	def _belongs(value: str, matched: Any) -> bool:
+		if matched is None:
+			return False
+		if isinstance(matched, (set, frozenset, list, tuple)):
+			return value in {str(m) for m in matched}
+		return value == str(matched)
+
+
 class RequirePermission:
 	"""Passes if the user has ALL of the required permissions.
 	Meta from all matched BcPermRem entries is merged into user["meta"].
+
+	scope — опциональное ограничение значением claim из токена (см. ClaimScope),
+	результат в user["scope"].
 
 	Example::
 
 		@router.delete("/{id}", dependencies=[Depends(RequirePermission(TicketPerms.DELETE))])
 	"""
-	def __init__(self, *required_permissions):
+	def __init__(self, *required_permissions, scope: ClaimScope | None = None):
 		self.required = _resolve_perms(required_permissions)
+		self.scope = scope
+
+		# FastAPI читает сигнатуру зависимости через inspect.signature, а тот
+		# уважает __signature__ — так match разрешается штатным DI FastAPI
+		# (со своими path/body-параметрами и под-зависимостями), как и в
+		# FilterSet.as_dependency.
+		params = [
+			inspect.Parameter(
+				"token_payload",
+				inspect.Parameter.POSITIONAL_OR_KEYWORD,
+				default=Depends(auth_manager.require_access_token),
+				annotation=AccessTokenPayload,
+			)
+		]
+		if scope is not None and scope.match is not None:
+			params.append(
+				inspect.Parameter(
+					"scope_match",
+					inspect.Parameter.KEYWORD_ONLY,
+					default=Depends(scope.match),
+				)
+			)
+		self.__signature__ = inspect.Signature(params)
 
 	async def __call__(
 		self,
 		token_payload: AccessTokenPayload = Depends(auth_manager.require_access_token),
+		*,
+		scope_match: Any = _NO_MATCH,
 	) -> AccessTokenPayload:
 		user_perms, wildcard_enabled = granted_permissions(token_payload)
 		missing = [r for r in self.required if not permission_matches(r.permission, user_perms, wildcard_enabled)]
@@ -109,7 +217,12 @@ class RequirePermission:
 		for r in self.required:
 			merged_meta.update(r.meta)
 
-		return {**token_payload, "meta": merged_meta} if merged_meta else token_payload
+		result = {**token_payload, "meta": merged_meta} if merged_meta else token_payload
+
+		if self.scope is not None:
+			result = {**result, "scope": self.scope.resolve(token_payload, scope_match)}
+
+		return result
 
 
 class RequireAnyPermission:

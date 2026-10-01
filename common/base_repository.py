@@ -1,3 +1,4 @@
+from functools import wraps
 from math import ceil
 from typing import Type, TypeVar, Generic, List, Any, Optional, Dict
 from sqlalchemy.orm.attributes import InstrumentedAttribute
@@ -9,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import BooleanClauseList
 
-from bc_fastapi.core.database import Base
+from bc_fastapi.core.database import Base, SoftDeleteMixin
 
 ModelType = TypeVar("ModelType", bound=Base)
 
@@ -24,9 +25,45 @@ class PaginatedResponse(BaseModel, Generic[ModelType]):
 
 
 class BaseRepository(Generic[ModelType]):
-	def __init__(self, model: Type[ModelType], session: AsyncSession):
+	"""hide_deleted=True — выборки не видят строки с is_deleted (soft delete),
+	достать их можно только явно: include_deleted=True. Включает его сам
+	BaseCrudService при DeleteMode.SOFT.
+
+	Наследник со своим __init__ ОБЯЗАН вызвать super().__init__(model, session) —
+	иначе TypeError сразу при создании экземпляра."""
+
+	def __init_subclass__(cls, **kwargs):
+		super().__init_subclass__(**kwargs)
+
+		own_init = cls.__dict__.get("__init__")
+		if own_init is None:
+			return
+
+		@wraps(own_init)
+		def checked_init(self, *args, **kw):
+			own_init(self, *args, **kw)
+			# Флаг ставит только BaseRepository.__init__; имя с "__" манглится
+			# в _BaseRepository__base_init_done — наследник случайно не подделает.
+			if not self.__dict__.get("_BaseRepository__base_init_done"):
+				raise TypeError(
+					f"{cls.__name__}.__init__ must call super().__init__(model, session)"
+				)
+
+		cls.__init__ = checked_init
+
+	def __init__(self, model: Type[ModelType], session: AsyncSession, hide_deleted: bool = False):
+		if hide_deleted and not issubclass(model, SoftDeleteMixin):
+			raise TypeError(f"{model.__name__} must inherit SoftDeleteMixin to hide deleted rows")
+
 		self.model = model
 		self.session = session
+		self.hide_deleted = hide_deleted
+		self.__base_init_done = True
+
+	def _visible(self, filters: Any, include_deleted: bool) -> list:
+		if self.hide_deleted and not include_deleted:
+			return [*filters, self.model.is_deleted.is_(False)]
+		return list(filters)
 
 	async def create(self, data: Dict[str, Any], autocommit: bool = False) -> ModelType:
 		instance = self.model(**data)
@@ -43,10 +80,11 @@ class BaseRepository(Generic[ModelType]):
 		self,
 		*filters: BooleanClauseList,
 		options: Optional[List] = None,
+		include_deleted: bool = False,
 		**kwargs: Any,
 	) -> Optional[ModelType]:
 		kw_filters = [getattr(self.model, key) == value for key, value in kwargs.items()]
-		all_filters = list(filters) + kw_filters
+		all_filters = self._visible([*filters, *kw_filters], include_deleted)
 
 		stmt = select(self.model).where(*all_filters)
 		
@@ -62,24 +100,33 @@ class BaseRepository(Generic[ModelType]):
 		*filters: BooleanClauseList,
 		options: Optional[List] = None,
 		detail: str = "Не найдено.",
+		include_deleted: bool = False,
 		**kwargs: Any,
 	) -> ModelType:
-		instance = await self.get_by(*filters, options=options, **kwargs)
+		instance = await self.get_by(
+			*filters, 
+			options=options, 
+			include_deleted=include_deleted, 
+			**kwargs
+		)
 
 		if not instance:
 			raise HTTPException(status_code=404, detail=detail)
 
 		return instance
 
-	async def exists_by(self, *filters: BooleanClauseList, **kwargs: Any) -> bool:
+	async def exists_by(
+		self, *filters: BooleanClauseList, include_deleted: bool = False, **kwargs: Any
+	) -> bool:
 		kw_filters = [getattr(self.model, key) == value for key, value in kwargs.items()]
-		all_filters = list(filters) + kw_filters
+		all_filters = self._visible([*filters, *kw_filters], include_deleted)
 
 		stmt = select(exists().where(*all_filters))
 		return await self.session.scalar(stmt)
 
-	async def count(self, *where_clauses: Any) -> int:
+	async def count(self, *where_clauses: Any, include_deleted: bool = False) -> int:
 		query = select(func.count()).select_from(self.model)
+		where_clauses = self._visible(where_clauses, include_deleted)
 
 		if where_clauses:
 			query = query.where(*where_clauses)
@@ -96,7 +143,9 @@ class BaseRepository(Generic[ModelType]):
 		offset: Optional[int] = None,
 		limit: Optional[int] = None,
 		order_by: str | List = "id",
+		include_deleted: bool = False,
 	) -> List[ModelType]:
+		filters = self._visible(filters, include_deleted)
 
 		if select_fields:
 			query = select(*select_fields)
@@ -138,7 +187,9 @@ class BaseRepository(Generic[ModelType]):
 		select_fields: Optional[List] = None,
 		options: Optional[List] = None,
 		order_by: str | List = "id",
+		include_deleted: bool = False,
 	) -> PaginatedResponse[ModelType]:
+		where_clauses = self._visible(where_clauses, include_deleted)
 		offset = (max(1, page) - 1) * limit
 		count_col = func.count().over().label("_total_count")
 
@@ -165,7 +216,8 @@ class BaseRepository(Generic[ModelType]):
 		if not rows:
 			if offset > 0:
 				# Page beyond last: return correct metadata via single count query
-				total_items = await self.count(*where_clauses)
+				# where_clauses уже прошли _visible — второй раз не фильтруем.
+				total_items = await self.count(*where_clauses, include_deleted=True)
 				total_pages = ceil(total_items / limit) if limit > 0 else 1
 				return PaginatedResponse(
 					total_items=total_items, current_page=page, total_pages=total_pages, items=[]

@@ -1,5 +1,16 @@
 from enum import Enum
 
+
+class DeleteMode(str, Enum):
+	SOFT = "soft"  # is_deleted=True (модель обязана наследовать SoftDeleteMixin)
+	HARD = "hard"  # физическое удаление строки
+
+
+class ListSource(str, Enum):
+	ACTIVE  = "active"   # обычный список — без удалённых
+	ARCHIVE = "archive"  # архив — только удалённые (soft delete)
+
+
 class Lookup(str, Enum):
 	exact     = "exact"
 	gt        = "gt"

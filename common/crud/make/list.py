@@ -1,5 +1,6 @@
 from fastapi import Depends, Query
 
+from bc_fastapi.common.crud.enums import ListSource
 from bc_fastapi.common.dto import ListResponse, PaginationMeta
 
 
@@ -19,6 +20,12 @@ def _no_enrich():
 	return None
 
 
+def _fetch(service, source: ListSource):
+	if source is ListSource.ARCHIVE:
+		return service.list_deleted
+	return service.list
+
+
 def make_list(
 	service_class,
 	response_schema,
@@ -29,6 +36,7 @@ def make_list(
 	page_size: int = 50,
 	max_page_size: int = 200,
 	paginated: bool = True,
+	source: ListSource = ListSource.ACTIVE,
 ):
 	_filter_dep   = filter_dep or _no_filters
 	_ordering_dep = ordering_dep or _default_ordering
@@ -46,7 +54,9 @@ def make_list(
 			service         = Depends(service_class),
 		) -> ListResponse:
 			all_filters = filters + scope
-			result = await service.list(page=page, limit=limit, filters=all_filters, order_by=order_by or "id")
+			result = await _fetch(service, source)(
+				page=page, limit=limit, filters=all_filters, order_by=order_by or "id"
+			)
 			items = [response_schema.model_validate(i, from_attributes=True) for i in result.items]
 			if enrich:
 				items = [enrich(dto, raw) for dto, raw in zip(items, result.items)]
@@ -67,7 +77,9 @@ def make_list(
 			service        = Depends(service_class),
 		) -> list:
 			all_filters = filters + scope
-			result = await service.list(page=1, limit=10_000, filters=all_filters, order_by=order_by or "id")
+			result = await _fetch(service, source)(
+				page=1, limit=10_000, filters=all_filters, order_by=order_by or "id"
+			)
 			items = [response_schema.model_validate(i, from_attributes=True) for i in result.items]
 			if enrich:
 				items = [enrich(dto, raw) for dto, raw in zip(items, result.items)]

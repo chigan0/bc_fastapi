@@ -89,14 +89,21 @@ def resolve_filter_field(model, field_path: str):
 		target_col = getattr(target_model, final_field)
 		clause = lookup_op(target_col, val)
 
-		# Walk backwards through the chain, picking .any() for collection
-		# relationships (uselist=True) and .has() for scalar ones — each
-		# hop uses its own cardinality, independent of the others.
+		# Collect the relationship hops from the root model outwards...
+		hops = []
 		current = model
 		for part in parts[:-1]:
 			rel_attr = getattr(current, part)
-			clause = rel_attr.any(clause) if rel_attr.property.uselist else rel_attr.has(clause)
+			hops.append(rel_attr)
 			current = rel_attr.property.mapper.class_
+
+		# ...then wrap from the LAST hop to the first, so the outermost
+		# condition is on the root model: A.b.any(B.c.has(C.col == val)).
+		# Wrapping in forward order produced B.c.has(A.b.any(...)) for 2+ hops —
+		# a condition not bound to the filtered row, true for almost every row.
+		# .any() for collection relationships (uselist=True), .has() for scalar.
+		for rel_attr in reversed(hops):
+			clause = rel_attr.any(clause) if rel_attr.property.uselist else rel_attr.has(clause)
 
 		return clause
 

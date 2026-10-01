@@ -5,10 +5,13 @@ from pydantic import BaseModel, TypeAdapter
 from bc_fastapi.api.bc_api_router import BCApiRouter
 from bc_fastapi.common.dto import ListResponse
 from bc_fastapi.common.crud.dto import RouteConfig
+from bc_fastapi.common.crud.enums import DeleteMode, ListSource
 from bc_fastapi.common.crud.filters import build_filter_dependency, build_ordering_dependency
 from bc_fastapi.common.crud.filterset import FilterSet, FilterField
 from bc_fastapi.common.crud.scope import build_scope_dependency
-from bc_fastapi.common.crud.make import make_list, make_get, make_create, make_update, make_delete
+from bc_fastapi.common.crud.make import (
+	make_list, make_get, make_create, make_update, make_delete, make_restore,
+)
 
 
 def action(path: str, methods: List[str] | None = None, **kwargs):
@@ -76,6 +79,12 @@ class CrudRouter:
 	create_config: RouteConfig | None = None
 	update_config: RouteConfig | None = None
 	delete_config: RouteConfig | None = None
+	# Архив (GET /archive/) и восстановление (POST /{uuid}/restore/) — только
+	# если объявлены явно; None — ручек нет. Ничего не наследуют от list/delete:
+	# права, фильтры, сортировка, scope — из своего конфига. Требуют
+	# DeleteMode.SOFT у сервиса, иначе TypeError в build().
+	archive_config: RouteConfig | None = None
+	restore_config: RouteConfig | None = None
 
 	# Зависимости на весь роутер (RBAC/JWT позже)
 	# Не менять напрямую через CrudRouter.dependencies — объявляй в наследнике
@@ -91,6 +100,28 @@ class CrudRouter:
 
 	def _cfg(self, attr: str) -> RouteConfig:
 		return getattr(self, attr, None) or RouteConfig()
+
+	def _list_deps(self, list_cfg: RouteConfig) -> tuple:
+		"""(filter_dep, ordering_dep, scope_dep) из конфига списка или архива."""
+		model = self.service_class.model
+
+		filter_dep = None
+		if list_cfg.filter_class:
+			filter_dep = list_cfg.filter_class.as_dependency(model)
+		elif list_cfg.filters:
+			filter_dep = build_filter_dependency(model, list_cfg.filters)
+
+		ordering_dep = None
+		if list_cfg.ordering:
+			ordering_dep = build_ordering_dependency(
+				model, list_cfg.ordering, list_cfg.default_ordering,
+			)
+
+		scope_dep = None
+		if list_cfg.owner_field and list_cfg.scope_permission:
+			scope_dep = build_scope_dependency(model, list_cfg)
+
+		return filter_dep, ordering_dep, scope_dep
 
 	def _collect_actions(self):
 		actions = []
@@ -121,37 +152,53 @@ class CrudRouter:
 			methods = meta.pop("methods")
 			router.add_api_route(path, getattr(self, attr_name), methods=methods, **meta)
 
-		if list_cfg.enabled:
-			model = self.service_class.model
+		filter_dep, ordering_dep, list_scope_dep = self._list_deps(list_cfg)
+		_list_schema = self.list_schema or self.response_schema
+		_response_model = (
+			list[_list_schema] if not list_cfg.paginated
+			else ListResponse[_list_schema]
+		)
 
-			# Build filter dependency if filters declared in config
-			filter_dep = None
+		# Архив/restore — только явно объявленные и только при DeleteMode.SOFT.
+		archive_cfg = self.archive_config
+		restore_cfg = self.restore_config
+		if (archive_cfg or restore_cfg) and self.service_class.delete_mode is not DeleteMode.SOFT:
+			raise TypeError(
+				f"{type(self).__name__}: archive_config/restore_config require "
+				f"{self.service_class.__name__}.delete_mode = DeleteMode.SOFT"
+			)
+		archive_enabled = archive_cfg is not None and archive_cfg.enabled
+		restore_enabled = restore_cfg is not None and restore_cfg.enabled
 
-			if list_cfg.filter_class:
-				filter_dep = list_cfg.filter_class.as_dependency(model)
-				
-			elif list_cfg.filters:
-				filter_dep = build_filter_dependency(model, list_cfg.filters)
-
-			# Build ordering dependency if ordering declared in config
-			ordering_dep = None
-			if list_cfg.ordering:
-				ordering_dep = build_ordering_dependency(
-					model, list_cfg.ordering, list_cfg.default_ordering,
-				)
-
-			# Build scope dependency if owner_field declared in config
-			list_scope_dep = None
-			if list_cfg.owner_field and list_cfg.scope_permission:
-				list_scope_dep = build_scope_dependency(model, list_cfg)
-
-			_list_schema = self.list_schema or self.response_schema
-
-			_response_model = (
-				list[_list_schema] if not list_cfg.paginated
+		# /archive/ — ДО /{uuid}/, иначе GET /{uuid}/ перехватит "archive".
+		if archive_enabled:
+			archive_filter_dep, archive_ordering_dep, archive_scope_dep = self._list_deps(archive_cfg)
+			archive_response_model = (
+				list[_list_schema] if not archive_cfg.paginated
 				else ListResponse[_list_schema]
 			)
+			router.add_api_route(
+				"/archive/",
+				make_list(
+					self.service_class,
+					_list_schema,
+					filter_dep=archive_filter_dep,
+					ordering_dep=archive_ordering_dep,
+					scope_dep=archive_scope_dep,
+					enrich_dep=archive_cfg.list_enrich,
+					page_size=archive_cfg.page_size,
+					max_page_size=archive_cfg.max_page_size,
+					paginated=archive_cfg.paginated,
+					source=ListSource.ARCHIVE,
+				),
+				methods=["GET"],
+				response_model=archive_response_model,
+				dependencies=archive_cfg.dependencies,
+				name=f"{resource}_archive",
+				summary=archive_cfg.summary,
+			)
 
+		if list_cfg.enabled:
 			router.add_api_route(
 				"/",
 				make_list(
@@ -223,7 +270,16 @@ class CrudRouter:
 				summary=delete_cfg.summary,
 			)
 
-		_list_schema = self.list_schema or self.response_schema
+		if restore_enabled:
+			router.add_api_route(
+				"/{uuid}/restore/",
+				make_restore(self.service_class, self.response_schema),
+				methods=["POST"],
+				response_model=self.response_schema,
+				dependencies=restore_cfg.dependencies,
+				name=f"{resource}_restore",
+				summary=restore_cfg.summary,
+			)
 
 		if list_cfg.enabled:
 			_list_options: dict = {"response": TypeAdapter(ListResponse[_list_schema]).json_schema()}
@@ -259,5 +315,13 @@ class CrudRouter:
 			})
 		if delete_cfg.enabled:
 			router._register_options("/{uuid}/", "DELETE", {})
+		if archive_enabled:
+			router._register_options("/archive/", "GET", {
+				"response": TypeAdapter(ListResponse[_list_schema]).json_schema(),
+			})
+		if restore_enabled:
+			router._register_options("/{uuid}/restore/", "POST", {
+				"response": self.response_schema.model_json_schema(),
+			})
 
 		return router
