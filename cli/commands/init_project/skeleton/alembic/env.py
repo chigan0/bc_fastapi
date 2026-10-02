@@ -12,7 +12,7 @@ from bc_fastapi.core.settings import get_settings
 from bc_fastapi.utils.module_loader import register_modules_path
 from bc_fastapi.core.database.all_models import load_all_models
 
-# Регистрируем app модули, чтобы alembic видел их модели
+# We register the app modules so that Alembic can see their models.
 register_modules_path(Path(__file__).resolve().parent.parent / "app" / "modules", "app.modules")
 load_all_models()
 
